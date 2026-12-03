@@ -12,22 +12,102 @@ window.DiamondField = (() => {
     const next = poses.findIndex(pose => pose[0] > time);
     if (next < 1) return poses[next === 0 ? 0 : poses.length - 1].slice(1);
     const a = poses[next - 1], b = poses[next];
-    const progress = smooth((time - a[0]) / (b[0] - a[0]));
-    return a.slice(1).map((value, i) => blend(value, b[i + 1], progress));
+    const span = b[0] - a[0];
+    const progress = (time - a[0]) / span;
+    const squared = progress * progress;
+    const cubed = squared * progress;
+    const before = poses[next - 2], after = poses[next + 1];
+    const tangent = (left, right) => left * right > 0 ? 2 * left * right / (left + right) : 0;
+    return a.slice(1).map((value, index) => {
+      const column = index + 1;
+      const end = b[column];
+      const slope = (end - value) / span;
+      const entry = before ? tangent((value - before[column]) / (a[0] - before[0]), slope) * span : 0;
+      const exit = after ? tangent(slope, (after[column] - end) / (after[0] - b[0])) * span : 0;
+      return value + (end - value) * (3 * squared - 2 * cubed)
+        + entry * (cubed - 2 * squared + progress) + exit * (cubed - squared);
+    });
   }
   const minus = (a, b) => at(a.x - b.x, a.y - b.y, a.z - b.z);
+  const offset = (point, vector, length) => at(point.x + vector.x * length, point.y + vector.y * length, point.z + vector.z * length);
   const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
   const cross = (a, b) => at(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
   const norm = (v) => {
     const length = Math.hypot(v.x, v.y, v.z);
     return at(v.x / length, v.y / length, v.z / length);
   };
+  const radians = degrees => degrees * Math.PI / 180;
+  const batTrack = [
+    // Milliseconds, weight shift, torso turn, grip x/y/z, bat yaw, elevation.
+    [0,    0,    0,   1.02, 1.50,  .10,  -34, 50],
+    [35,  -.06, -.18, 1.09, 1.55,  .02,  -48, 50],
+    [70,   .07,  .29, 1.08, 1.44,  .02, -130, 16],
+    [100,  .19,  .60,  .91, 1.35,  .18, -185,  3],
+    [146,  .25,  .73,  .94, 1.39,  .50, -224, 11],
+    [204,  .25,  .77, 1.12, 1.49,  .58, -255, 28],
+    [290,  .22,  .76, 1.27, 1.62,  .56, -288, 53],
+    [415,  .12,  .40, 1.38, 1.56,  .32, -280, 77],
+    [530,  .02,  .12, 1.19, 1.46,  .02,  -61, 72],
+    [620,  0,    0,   1.02, 1.50,  .10,  -34, 50],
+  ];
+
+  function elbowFor(shoulder, hand, bend) {
+    const reach = minus(hand,shoulder);
+    const length = Math.hypot(reach.x,reach.y,reach.z);
+    if (length < .04) return offset(shoulder,norm(bend),.30);
+    const axis = norm(reach);
+    const fraction = .50;
+    const joint = offset(shoulder,axis,length*fraction);
+    const bendDirection = minus(bend,offset(at(0,0,0),axis,dot(bend,axis)));
+    const bendLength = Math.hypot(bendDirection.x,bendDirection.y,bendDirection.z);
+    const lift = Math.sqrt(Math.max(0,.33**2-(length*fraction)**2));
+    return bendLength > .05 ? offset(joint,norm(bendDirection),lift) : joint;
+  }
+
+  function batterPose(frame) {
+    const [shift, turn, x, y, z, azimuth, elevation] = samplePose(frame.swing, batTrack);
+    const yaw = radians(azimuth), tilt = radians(elevation);
+    const base = at(Math.cos(yaw)*Math.cos(tilt), Math.sin(tilt), Math.sin(yaw)*Math.cos(tilt));
+    let grip = at(x,y,z);
+    let direction = base;
+    if (frame.swingPoint) {
+      const strength = smooth(1 - clamp(Math.abs(frame.swing-frame.impact)/52,0,1));
+      const reach = minus(frame.swingPoint,grip);
+      if (strength && Math.hypot(reach.x,reach.y,reach.z) > .07) {
+        const target = offset(frame.swingPoint,norm(reach),-.72);
+        grip = at(x+clamp(target.x-x,-.38,.40)*strength,
+          y+clamp(target.y-y,-.28,.30)*strength,z+clamp(target.z-z,-.38,.42)*strength);
+        const aimed = norm(minus(frame.swingPoint,grip));
+        const mixed = at(blend(base.x,aimed.x,strength),blend(base.y,aimed.y,strength),blend(base.z,aimed.z,strength));
+        if (Math.hypot(mixed.x,mixed.y,mixed.z) > .05) direction = norm(mixed);
+      }
+    }
+    const bodyX = 1.40-shift;
+    const bodyZ = .31+shift*.48;
+    const angle = -.38+turn*1.82;
+    const across = at(Math.sin(angle),0,Math.cos(angle));
+    const shoulder = at(bodyX-.07*turn,1.42,bodyZ+.06);
+    const rearShoulder = offset(shoulder,across,-.24);
+    const leadShoulder = offset(shoulder,across,.24);
+    const leftHand = offset(grip,direction,-.061);
+    const rightHand = offset(grip,direction,.061);
+    const leftElbow = elbowFor(leadShoulder,leftHand,at(-.49,-1,.24));
+    const rightElbow = elbowFor(rearShoulder,rightHand,at(.65,-.43,-.52));
+    return {
+      shift, turn, bodyX, bodyZ, shoulder, grip, barrel: offset(grip,direction,.84),
+      leftHand, rightHand, leadShoulder, rearShoulder, leftElbow, rightElbow,
+    };
+  }
+
   const axes = {
-    pitch: [at(.04, 1.73, 18.84), at(0, .68, 2)],
-    bat: [at(-.74, 1.75, -2.75), at(-.18, .18, 10.3)],
+    pitch: [at(1.69, 2.13, 22.18), at(0, 1.10, 3.5)],
+    bat: [at(.68, 1.49, -2.35), at(.12, .46, 9.6)],
   };
   const grass = ["#3f6c44", "#345d3c"];
   const batColor = { top: "#b65b4f", dark: "#672f2d", trim: "#f1dbbf", hat: "#853c38", peak: "#431f22" };
+  const skin = { light: "#c48b6a", dark: "#98654e" };
+  const mittColor = { light: "#a5744f", dark: "#644736", seam: "#c69b71" };
+  const wood = { light: "#d8ac74", dark: "#926847", grip: "#44362d" };
   const pitchColor = { top: "#e7ddc7", dark: "#929e83", trim: "#457259", hat: "#305647", peak: "#19372d" };
 
   function makeView(canvas, role) {
@@ -263,46 +343,146 @@ window.DiamondField = (() => {
       field();
     }
 
+    function along(a, b, amount) {
+      return { x: blend(a.x,b.x,amount), y: blend(a.y,b.y,amount) };
+    }
+
+    function tapered(a, b, from, to, light, dark) {
+      const distance = Math.hypot(b.x-a.x,b.y-a.y);
+      if (distance < .05) return;
+      const normal = { x: (a.y-b.y)/distance, y: (b.x-a.x)/distance };
+      const edge = (point, width) => ({ x: point.x + normal.x*width, y: point.y + normal.y*width });
+      const corners = [edge(a,-from),edge(b,-to),edge(b,to),edge(a,from)];
+      shape(context,corners,light);
+      shape(context,[a,b,corners[2],corners[3]],dark);
+    }
+
+    function arm(shoulder, elbow, wrist, width, uniform) {
+      const cuff = along(shoulder,elbow,.76);
+      tapered(shoulder,cuff,width*1.08,width*.85,uniform.top,uniform.dark);
+      tapered(cuff,elbow,width*.85,width*.72,skin.light,skin.dark);
+      ellipse(context,elbow.x,elbow.y,width*.71,width*.71,skin.light);
+      tapered(elbow,wrist,width*.73,width*.49,skin.light,skin.dark);
+    }
+
+    function mitt(center, radius, angle) {
+      const ctx = context;
+      const points = [
+        [-.48,.66],[-.81,.40],[-.96,-.01],[-.94,-.43],[-.77,-.62],[-.67,-.59],
+        [-.56,-.87],[-.34,-.97],[-.14,-.87],[.02,-.98],[.25,-.94],[.46,-.70],
+        [.55,-.38],[.78,-.52],[.97,-.32],[.95,.09],[.64,.47],[.20,.71],
+      ];
+      const point = (x,y) => ({ x:x*radius, y:y*radius });
+      ctx.save();
+      ctx.translate(center.x,center.y);
+      ctx.rotate(angle);
+      shape(ctx,points.map(([x,y]) => point(x,y)),mittColor.light);
+      shape(ctx,[point(-.65,-.43),point(-.32,-.68),point(.13,-.61),point(.44,-.28),
+        point(.64,.06),point(.31,.37),point(-.24,.45),point(-.61,.25)],mittColor.dark);
+      if (radius >= 6) {
+        for (const [a,b] of [[[-.73,-.50],[-.55,-.31]],[[-.36,-.81],[-.24,-.56]],[[.11,-.82],[.17,-.55]],[[.77,-.29],[.57,-.16]]]) {
+          segment(ctx,point(...a),point(...b),mittColor.seam,Math.max(.7,radius*.055));
+        }
+      }
+      ctx.restore();
+    }
+
+    function batShape(grip, tip, width) {
+      const knob = along(grip,tip,-.12);
+      const barrel = along(grip,tip,.38);
+      const end = along(grip,tip,.93);
+      tapered(knob,barrel,width*.32,width*.49,wood.grip,wood.dark);
+      tapered(barrel,end,width*.49,width,wood.light,wood.dark);
+      tapered(end,tip,width,width*.68,wood.light,wood.dark);
+    }
+
+    function jersey(top, hip, left, right, uniform) {
+      const across = norm(minus(right,left));
+      const forward = at(-across.z,0,across.x);
+      const ring = (center, width, depth) => [
+        offset(offset(center,across,-width),forward,-depth),
+        offset(offset(center,across,width),forward,-depth),
+        offset(offset(center,across,width),forward,depth),
+        offset(offset(center,across,-width),forward,depth),
+      ];
+      const upper = ring(top,.266,.113);
+      const lower = ring(hip,.175,.122);
+      const faces = upper.map((a,i) => {
+        const j = (i+1)%4;
+        return { points:[a,upper[j],lower[j],lower[i]], color:i%2 ? uniform.dark : uniform.top };
+      });
+      faces.push({ points:upper, color:uniform.top });
+      faces.sort((a,b) => b.points.reduce((sum,p) => sum+camera(p).z,0) - a.points.reduce((sum,p) => sum+camera(p).z,0));
+      for (const face of faces) {
+        const points = face.points.map(project);
+        if (points.every(Boolean)) shape(context,points,face.color);
+      }
+    }
+
     function player(uniform, pose) {
       const projected = Object.fromEntries(Object.entries(pose).map(([key, point]) => [key, project(point)]));
       if (Object.values(projected).some(point => !point)) return;
-      const { groundPoint, hip, shoulder, head, frontKnee, frontFoot, backKnee, backFoot,
-        gloveElbow, glove, throwElbow, hand, barrel } = projected;
+      const { groundPoint, head, frontKnee, frontFoot, backKnee, backFoot, gloveElbow, glove,
+        throwElbow, hand, barrel, grip, leadShoulder, rearShoulder, look } = projected;
       const ctx = context;
-      const size = groundPoint.scale * 1.17;
-      const boot = "#252827", pants = "#dfddd1", shade = "#9c9c95", skin = "#c48b6a";
+      const size = groundPoint.scale;
+      const boot = "#252827", pants = "#dfddd1", shade = "#a8a89c";
+      ellipse(ctx,groundPoint.x+size*.09,groundPoint.y,size*.37,size*.081,"#171d1940");
+      for (const foot of [pose.frontFoot,pose.backFoot]) {
+        const contact = project(at(foot.x,.031,foot.z));
+        const opacity = .46 * (1-clamp((foot.y-.08)/.34,0,1));
+        ellipse(ctx,contact.x+size*.021,contact.y,size*.088,size*.031,`rgba(23,29,25,${opacity})`);
+      }
+      const across = norm(minus(pose.leadShoulder,pose.rearShoulder));
+      const backHip = project(offset(pose.hip,across,-.12));
+      const frontHip = project(offset(pose.hip,across,.12));
+      for (const [upper,knee,foot,color] of [[backHip,backKnee,backFoot,shade],[frontHip,frontKnee,frontFoot,pants]]) {
+        const cuff = { x:foot.x,y:foot.y-size*.061 };
+        tapered(upper,knee,size*.115,size*.092,color,shade);
+        ellipse(ctx,knee.x,knee.y,size*.09,size*.087,color);
+        tapered(knee,cuff,size*.09,size*.059,color,shade);
+        segment(ctx,foot,{ x:foot.x+(look.x-head.x)*.68,y:foot.y-size*.004 },boot,size*.10);
+      }
 
-      const hipSide = (direction) => ({ x:hip.x+direction*size*.175, y:hip.y });
-      const shoulderSide = (direction) => ({ x:shoulder.x+direction*size*.235, y:shoulder.y });
-      ellipse(ctx, groundPoint.x+size*.10, groundPoint.y+size*.04, size*.62, size*.12, "#171d1955");
-      for (const [side, knee, foot, color] of [[-1, backKnee, backFoot, shade], [1, frontKnee, frontFoot, pants]]) {
-        segment(ctx,hipSide(side),knee,color,size*.23);
-        segment(ctx,knee,foot,color,size*.17);
-        segment(ctx,foot,{ x:foot.x+size*.13,y:foot.y },boot,size*.13);
+      function glovedArm() {
+        arm(leadShoulder,gloveElbow,glove,size*.093,uniform);
+        if (!barrel) mitt(glove,size*.15,.16);
       }
-      const armSide = role === "bat" ? -1 : 1;
-      segment(ctx,shoulderSide(-armSide),gloveElbow,uniform.dark,size*.16);
-      segment(ctx,gloveElbow,glove,skin,size*.12);
-      shape(ctx,[shoulderSide(-1),shoulderSide(1),hipSide(1),hipSide(-1)],uniform.top);
-      shape(ctx,[shoulderSide(-1),shoulder,{ x:hip.x-size*.08,y:hip.y },hipSide(-1)],uniform.dark);
-      segment(ctx,hipSide(-1),hipSide(1),uniform.peak,size*.06);
+
+      function otherArm() {
+        arm(rearShoulder,throwElbow,hand,size*.095,uniform);
+        if (!barrel) ellipse(ctx,hand.x,hand.y,size*.051,size*.063,skin.light);
+      }
+
+      const rearNear = camera(pose.rearShoulder).z < camera(pose.leadShoulder).z;
+      const nearArm = rearNear ? otherArm : glovedArm;
+      (rearNear ? glovedArm : otherArm)();
+      const neckTop = project(at(pose.head.x,pose.head.y-.10,pose.head.z));
+      jersey(pose.shoulder,pose.hip,pose.leadShoulder,pose.rearShoulder,uniform);
+      const collar = project(at(pose.shoulder.x,pose.shoulder.y+.005,pose.shoulder.z));
+      ellipse(ctx,collar.x,collar.y,size*.087,size*.034,uniform.peak);
+      tapered(collar,neckTop,size*.066,size*.060,skin.light,skin.dark);
+      ellipse(ctx,head.x,head.y+size*.043,size*.113,size*.143,skin.dark);
+      const face = along(head,look,.34);
+      ellipse(ctx,face.x,face.y+size*.054,size*.084,size*.114,skin.light);
+      ellipse(ctx,head.x,head.y-size*.040,size*.136,size*.113,uniform.hat);
+      segment(ctx,{ x:head.x,y:head.y-size*.006 },{ x:look.x,y:look.y-size*.004 },uniform.peak,size*.052);
       if (barrel) {
-        segment(ctx,hand,barrel,"#654531",size*.098);
-        const handle = { x:blend(hand.x,barrel.x,.36), y:blend(hand.y,barrel.y,.36) };
-        segment(ctx,handle,barrel,"#d8ac74",size*.076);
-      } else {
-        ellipse(ctx,glove.x,glove.y,size*.14,size*.105,"#805b41");
+        const guard = along(head,face,.28);
+        shape(ctx,[
+          {x:guard.x-size*.087,y:guard.y-size*.018},{x:guard.x+size*.008,y:guard.y-size*.009},
+          {x:guard.x+size*.038,y:guard.y+size*.113},{x:guard.x-size*.061,y:guard.y+size*.120},
+        ],uniform.hat);
       }
-      segment(ctx,shoulderSide(armSide),throwElbow,uniform.top,size*.17);
-      segment(ctx,throwElbow,hand,skin,size*.108);
-      ellipse(ctx,hand.x,hand.y,size*.069,size*.078,skin);
-      ellipse(ctx,head.x,head.y,size*.17,size*.197,skin);
-      ellipse(ctx,head.x,head.y-size*.105,size*.197,size*.107,uniform.hat);
-      segment(ctx,{ x:head.x-size*.15,y:head.y-size*.07 },{ x:head.x+size*.22,y:head.y-size*.07 },uniform.peak,size*.053);
-      ellipse(ctx,head.x+size*.055,head.y-size*.12,size*.03,size*.033,uniform.trim);
+      nearArm();
+      if (barrel) {
+        batShape(grip,barrel,size*.043);
+        ellipse(ctx,glove.x,glove.y,size*.052,size*.061,"#dcc9aa");
+        ellipse(ctx,hand.x,hand.y,size*.053,size*.061,"#f1e5cc");
+      }
     }
 
-    function pitcher(phase) {
+    function pitcherPose(phase) {
       const [lift, step, drive, lean] = samplePose(phase, [
         [0, 0, 0, 0, 0], [.30, .63, .04, -.10, -.11], [.66, .24, .81, .17, .06],
         [1, 0, 1, .48, .16], [1.30, 0, 1, .70, .29], [1.63, 0, .92, .61, .16], [2, 0, .79, .51, 0],
@@ -319,9 +499,11 @@ window.DiamondField = (() => {
       ]);
       const backLift = .42 * Math.sin(Math.PI * clamp((phase - 1) / .92, 0, 1));
       const z = 18.58 - drive;
-      player(pitchColor, {
+      const shoulder = at(-lean*.32,1.47-lean,z-lean*.75);
+      const head = at(-lean*.52,1.78-lean,z-lean*1.5);
+      return {
         groundPoint: at(0,0,z), hip: at(-.02,.87-lean*.22,z),
-        shoulder: at(-lean*.32,1.47-lean,z-lean*.75), head: at(-lean*.52,1.78-lean,z-lean*1.5),
+        shoulder, head, look: at(head.x,head.y,head.z-.22),
         frontKnee: at(-.23,.46+lift*.83,18.41-step*.71),
         frontFoot: at(-.26,.08+lift*.54,18.36-step*.94),
         backKnee: at(.25,.47+backLift*.43,18.61-backLift*.83),
@@ -329,34 +511,22 @@ window.DiamondField = (() => {
         gloveElbow: at(-.36,1.32-lean,z-.22),
         glove: at(-.26-.14*step,1.21+lift*.39-lean,z-.43-.34*step),
         throwElbow: at(ex,ey,ez), hand: at(hx,hy,hz),
-      });
+        leadShoulder: offset(shoulder,at(-1,0,-.16),.23),
+        rearShoulder: offset(shoulder,at(1,0,.16),.23),
+      };
     }
 
-    function batter(frame) {
-      const [shift, turn, gx, gy, gz, bx, by, bz] = samplePose(frame.swing, [
-        [0, 0, 0, -1.61,1.38,-.10, -1.94,2.08,-.35],
-        [35, -.06, -.16, -1.71,1.47,-.12, -2.15,2.07,-.54],
-        [72, .06, .10, -1.39,1.44,.20, -1.46,1.75,.70],
-        [100, .19, .48, -1.01,1.35,.24, -.17,1.36,.12],
-        [184, .26, .68, -1.02,1.47,.46, -.94,1.50,1.29],
-        [302, .22, .75, -1.12,1.72,.42, -1.21,2.34,.65],
-        [433, .10, .48, -1.43,1.32,.32, -1.55,1.13,1.16],
-        [620, 0, 0, -1.61,1.38,-.10, -1.94,2.08,-.35],
-      ]);
-      const target = frame.swingPoint;
-      const timing = smooth(1 - clamp(Math.abs(frame.swing - frame.impact) / 56, 0, 1));
-      const x = -1.40 + shift;
-      const move = timing && target ? .34 * timing * target.x : 0;
-      const hand = at(gx + move, blend(gy,target?.y ?? gy,timing*.66),gz);
-      const barrel = at(blend(bx,target?.x ?? bx,timing),blend(by,target?.y ?? by,timing),blend(bz,target?.z ?? bz,timing));
-      player(batColor, {
-        groundPoint: at(x,0,.31), hip: at(x,.81,.29),
-        shoulder: at(x+.09*turn,1.39,.32+.09*turn), head: at(x+.15*turn,1.70,.30),
-        frontKnee: at(-1.12,.44,.51+.26*shift), frontFoot: at(-1.09,.07,.66+.39*shift),
-        backKnee: at(-1.62,.42,.14+.17*turn), backFoot: at(-1.70,.07,.02+.16*turn),
-        gloveElbow: at(hand.x-.30,hand.y-.18,hand.z+.13), glove: at(hand.x-.07,hand.y-.06,hand.z+.04),
-        throwElbow: at(hand.x-.17,hand.y-.24,hand.z-.15), hand, barrel,
-      });
+    function battingPlayer(frame) {
+      const { shift, turn, bodyX, bodyZ, shoulder, grip, leftHand, rightHand, leftElbow, rightElbow, barrel, leadShoulder, rearShoulder } = batterPose(frame);
+      const head = at(bodyX-.15*turn,1.70,bodyZ-.01);
+      return {
+        groundPoint: at(bodyX,0,bodyZ), hip: at(bodyX,.81,bodyZ-.02),
+        shoulder, head, look: at(head.x-.08,head.y,head.z+.21),
+        frontKnee: at(1.12,.44,.51+.26*shift), frontFoot: at(1.09,.07,.66+.39*shift),
+        backKnee: at(1.62,.42,.14+.17*turn), backFoot: at(1.70,.07,.02+.16*turn),
+        gloveElbow: leftElbow, glove: leftHand, throwElbow: rightElbow, hand: rightHand,
+        grip, barrel, leadShoulder, rearShoulder,
+      };
     }
 
     function strikeZone(aim, showAim, live, replay) {
@@ -430,155 +600,17 @@ window.DiamondField = (() => {
       baseball(p.x,p.y,clamp(p.scale*.105,2,13),spin);
     }
 
-    function gearShape(points, fill, stroke = "#1a1714", width = 1.6) {
-      const ctx = context;
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      for (const point of points.slice(1)) {
-        if (point.length === 6) ctx.bezierCurveTo(...point);
-        else ctx.lineTo(...point);
-      }
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      if (width) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = width;
-        ctx.stroke();
-      }
-    }
-
-    function pitchGear(frame) {
-      const ctx = context;
-      const scale = Math.min(w*.32,h*.44);
-      const [gloveX, gloveY, gloveAngle, handX, handY, handAngle, handDepth, releaseWeight] = samplePose(frame.pitch, [
-        [0, .19,1.03,-.10, .83,.91,0,.74,0],
-        [.20, .32,.94,-.10, .69,.81,-.15,.71,0],
-        [.45, .45,.90,.19, .60,.72,-.45,.72,0],
-        [.68, .39,.83,.31, .97,.69,-.63,.81,0],
-        [.85, .26,.90,.11, .98,.36,-.42,.79,.20],
-        [1, .15,1.01,-.36, .81,.24,.15,.56,1],
-        [1.20, .11,1.08,-.52, .61,.55,.77,.64,.17],
-        [1.46, .16,1.09,-.40, .37,.83,1.07,.79,0],
-        [1.70, .19,1.08,-.19, .33,1.04,.86,.78,0],
-        [2, .19,1.03,-.10, .39,1.25,.45,.60,0],
-      ]);
-      ctx.save();
-      ctx.translate(w*gloveX,h*gloveY);
-      ctx.rotate(gloveAngle);
-      ctx.scale(scale / 100, scale / 100);
-      const leather = ctx.createLinearGradient(-39,-69,36,22);
-      leather.addColorStop(0,"#bf885b");
-      leather.addColorStop(.47,"#815335");
-      leather.addColorStop(1,"#422c21");
-      gearShape([[-45,26],[-23,-8],[-8,-43],[15,-34],[13,1],[4,25]],"#cbbf85");
-      gearShape([[-30,-18],[-51,-34,-48,-54,-36,-68],[-24,-88,-18,-83,-15,-74],[-5,-103,4,-108,12,-94],[20,-104,31,-98,32,-81],[49,-87,54,-70,43,-53],[51,-56,62,-51,56,-40],[51,-20,36,-14,25,-11],[14,9,-9,14,-30,-18]],leather);
-      gearShape([[-27,-37],[-11,-62],[8,-71],[27,-62],[39,-44],[20,-24],[-1,-19]],"#533628","#aa774f");
-      gearShape([[-33,-60],[-21,-72],[-15,-67],[-23,-49]],"#b77f53");
-      gearShape([[-6,-86],[4,-95],[11,-86],[6,-68]],"#b77f53");
-      gearShape([[16,-85],[26,-91],[30,-81],[23,-65]],"#af774d");
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = "#e3b380";
-      ctx.setLineDash([3,4]);
-      ctx.beginPath();
-      ctx.moveTo(-29,-43);
-      ctx.quadraticCurveTo(-33,-26,-12,-18);
-      ctx.quadraticCurveTo(18,-8,43,-38);
-      ctx.stroke();
-      ctx.restore();
-
-      const release = project(pitchRelease);
-      const x = blend(w*handX,release.x,releaseWeight);
-      const y = blend(h*handY,release.y,releaseWeight);
-      const unit = scale * handDepth / 115;
-      const wrist = { x:x-34*unit*Math.sin(handAngle), y:y+34*unit*Math.cos(handAngle) };
-      const elbow = { x:Math.max(w*.73,wrist.x+scale*.24), y:Math.min(h*1.17,wrist.y+scale*.43) };
-      const shoulder = { x:w*1.10, y:h*1.15 };
-      segment(ctx,shoulder,elbow, "#3b594c",scale*.26);
-      segment(ctx,shoulder,elbow, "#b8b4a0",scale*.194);
-      segment(ctx,elbow,wrist,"#6b4b3b",scale*.14);
-      segment(ctx,elbow,wrist,"#b67c58",scale*.101);
-
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate(handAngle);
-      ctx.scale(unit,unit);
-      ctx.translate(-3,68);
-      gearShape([[-13,-25],[-26,-42,-27,-62,-13,-62],[-13,-81,13,-89,23,-73],[36,-75,38,-54,30,-44],[25,-28,6,-21,-13,-25]],"#b57b58");
-      if (!frame.released) {
-        const releaseSize = clamp(release.scale*.105,2,13);
-        baseball(3,-68,blend(19,releaseSize/unit,releaseWeight),0);
-        gearShape([[12,-55],[17,-70,20,-76,25,-70],[29,-65,28,-50,23,-44],[14,-44]],"#d2966d");
-      } else {
-        gearShape([[11,-46],[21,-54],[36,-78],[43,-76],[33,-52],[27,-39],[15,-37]],"#ca8d65");
-        gearShape([[-8,-60],[-5,-77],[-7,-97],[1,-99],[9,-80],[7,-64]],"#c38b66");
-        gearShape([[4,-64],[9,-92],[15,-103],[21,-99],[20,-85],[15,-63]],"#c98d66");
-      }
-      ctx.restore();
-    }
-
-    function batGear(frame) {
-      const ctx = context;
-      const scale = Math.min(w*.60,h*.85);
-      const [gx, gy, angle, reach] = samplePose(frame.swing, [
-        [0, .75,1.015,.32,1], [34, .81,.99,.58,1.05], [70, .73,.84,-.40,.94],
-        [100, .56,.74,-1.27,.88], [166, .43,.62,-1.90,.87], [285, .30,.58,-1.17,.85],
-        [407, .25,.94,-.75,.93], [509, .37,1.22,.35,.91], [620, .75,1.015,.32,1],
-      ]);
-      const unit = scale * reach / 175;
-      const impact = frame.swingPoint ? project(frame.swingPoint) : null;
-      const anchor = impact ? smooth(1 - clamp(Math.abs(frame.swing - frame.impact) / 69,0,1)) : 0;
-      const x = anchor ? blend(w*gx,impact.x-Math.sin(angle)*unit*138,anchor) : w*gx;
-      const y = anchor ? blend(h*gy,impact.y+Math.cos(angle)*unit*138,anchor) : h*gy;
-      const left = { x:x-unit*5, y:y+unit*12 };
-      const right = { x:x+unit*13, y:y+unit*22 };
-      const leadElbow = { x:blend(w*.43,left.x,.49),y:blend(h*1.08,left.y,.40) };
-      const rearElbow = { x:blend(w*1.05,right.x,.42),y:blend(h*1.08,right.y,.39) };
-      segment(ctx,{ x:w*.42,y:h*1.12 },leadElbow,"#6b332c",scale*.16);
-      segment(ctx,leadElbow,left,"#b37555",scale*.116);
-      segment(ctx,{ x:w*1.08,y:h*1.07 },rearElbow,"#945147",scale*.17);
-      segment(ctx,rearElbow,right,"#c18663",scale*.118);
-
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate(angle);
-      ctx.scale(unit,unit);
-      const wood = ctx.createLinearGradient(-15,0,15,0);
-      wood.addColorStop(0,"#8a4e27");
-      wood.addColorStop(.41,"#f1bc71");
-      wood.addColorStop(.73,"#d48d47");
-      wood.addColorStop(1,"#7b4329");
-      gearShape([[-8,16],[-7,-22],[-10,-67],[-18,-128],[-20,-151,-16,-162,-3,-163],[13,-165,17,-157,17,-144],[16,-105],[10,-70],[7,-26],[8,16]],wood,"#52321f",1.75);
-      ctx.strokeStyle = "#f6c17d73";
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(-11,-145);
-      ctx.bezierCurveTo(-9,-115,0,-92,-1,-71);
-      ctx.stroke();
-      gearShape([[-8,-32],[7,-32],[7,17],[11,22],[-11,22],[-8,16]],"#342b25");
-      for(let i=0;i<9;i++) {
-        segment(ctx,{x:-7,y:-26+i*4},{x:7,y:-29+i*4},"#625344",1);
-      }
-      gearShape([[-14,5],[-17,-5],[-12,-17],[-4,-22],[11,-19],[16,-14],[12,-5],[9,6],[2,14],[-8,16]],"#eee6cd");
-      gearShape([[-12,7],[-3,-1],[12,-3],[16,3],[15,12],[6,23],[-4,26],[-13,21]],"#ddd6bc");
-      segment(ctx,{x:-11,y:14},{x:2,y:6},"#7c4140",2);
-      segment(ctx,{x:-8,y:19},{x:5,y:12},"#7c4140",2);
-      ctx.restore();
-    }
-
     function draw(frame) {
       resize();
       if (!w || !h) return;
       context.drawImage(court, 0, 0, w, h);
-      if (role === "pitch") {
-        batter(frame);
-      } else {
-        pitcher(frame.pitch);
-      }
+      const pitcher = pitcherPose(frame.pitch);
+      const batter = battingPlayer(frame);
+      const isPitch = role === "pitch";
+      player(isPitch ? batColor : pitchColor,isPitch ? batter : pitcher);
       strikeZone(frame.aim,frame.showAim,frame.live,frame.replay);
-      if (role === "pitch") pitchGear(frame);
-      else batGear(frame);
-      ballAt(frame.ball,frame.trail,frame.replay,frame.ballSpin);
+      player(isPitch ? pitchColor : batColor,isPitch ? pitcher : batter);
+      ballAt(frame.ball ?? (frame.released ? null : pitcher.hand),frame.trail,frame.replay,frame.ballSpin);
     }
 
     return { draw, aimAt };

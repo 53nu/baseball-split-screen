@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#172822">
-<meta name="description" content="투수와 타자의 1인칭 시점으로 플레이하는 2인 야구 데모">
+<meta name="description" content="투수와 타자의 가까운 3인칭 시점으로 플레이하는 2인 야구 데모">
 <title>야구 데모</title>
 <style>
 :root {
@@ -33,7 +33,7 @@ svg { display: block; width: 19px; height: 19px; stroke: currentColor; stroke-wi
 .masthead { min-height: 63px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule) }
 .field-icon { display: grid; place-items: center; width: 38px; height: 38px; background: var(--bar); border: 1px solid var(--rule); color: var(--pitch) }
 .field-icon svg { width: 21px; height: 21px }
-.field-icon, .arena, .utility, .mode, .mode button, .board, .matchline, .control, .choices, .choices button, .action, .text-button, dialog { border-radius: var(--corner) }
+.field-icon, .arena, .utility, .mode, .mode button, .board, .game-bar, .choices, .choices button, .action, .text-button, dialog { border-radius: var(--corner) }
 .top-actions, .utility, .mode, .count, .count > div, .choices, .tools-row { display: flex; align-items: center }
 .top-actions { justify-content: flex-end; gap: 5px }
 .utility, .text-button { border: 1px solid transparent; background: transparent; min-height: 38px; padding: 0 8px; gap: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: .87rem; font-weight: 720; white-space: nowrap }
@@ -62,9 +62,11 @@ svg { display: block; width: 19px; height: 19px; stroke: currentColor; stroke-wi
 .bases i:nth-child(3) { left: 0; top: 9px }
 .bases i.filled { background: var(--bat) }
 .arena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--rule); background: #152c23; overflow: hidden }
-.view { position: relative; height: clamp(235px, calc(100svh - 268px), 690px); overflow: hidden; isolation: isolate; --accent: var(--pitch) }
-.view-bat { border-left: 1px solid #f1e8d86e; --accent: var(--bat) }
-.view-pitch { cursor: crosshair }
+.view { position: relative; height: clamp(235px, calc(100svh - var(--field-offset, 260px)), 690px); overflow: hidden; isolation: isolate; --accent: var(--pitch) }
+.position { min-width: 0; --accent: var(--pitch) }
+.position-bat { border-left: 1px solid #f1e8d86e; --accent: var(--bat) }
+.view-bat { --accent: var(--bat) }
+.keyboard-pitch .view-pitch { cursor: crosshair }
 .view canvas { width: 100%; height: 100%; display: block }
 .view-top { pointer-events: none; position: absolute; top: 14px; left: 14px; right: 14px; display: flex; align-items: center; justify-content: space-between; gap: 7px }
 .view-tag, .readout { display: block; background: #172822e8; padding: 6px 10px; color: var(--text); font-size: .87rem; font-weight: 800; white-space: nowrap }
@@ -72,17 +74,21 @@ svg { display: block; width: 19px; height: 19px; stroke: currentColor; stroke-wi
 .readout { font-family: var(--mono) }
 .readout:empty { display: none }
 .hit-timing { position: absolute; top: 53%; left: 50%; transform: translate(-50%, -50%); background: var(--text); color: #8e4236; border-bottom: 3px solid #a45b4a; padding: 3px 10px; font: 900 1.05rem var(--mono); pointer-events: none }
-.matchline { display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; min-height: 47px; gap: 7px; background: var(--bar); border: 1px solid var(--rule); margin-top: 4px; padding: 0 9px 0 13px }
+
+.game-bar { margin-top: 4px; background: var(--bar); border: 1px solid var(--rule) }
+.matchline { display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; min-height: 45px; gap: 7px; padding: 0 9px 0 13px }
 #pitch-number { color: var(--muted); font-size: .85rem; white-space: nowrap }
 #match-state { margin: 0; text-align: center; font-weight: 820; font-size: .94rem }
 .tools-row { justify-content: flex-end }
 .text-button svg { width: 16px; height: 16px }
 .text-button:disabled { color: #9bad9f }
-.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 0 14px }
-.control { background: var(--bar); border: 1px solid var(--rule); padding: 7px; --accent: var(--pitch) }
-.control-bat { --accent: var(--bat) }
-.control-pitch .action:not(:disabled) { background: #b7d2bb }
-.control-bat .action:not(:disabled) { background: #a45243; color: #fff3e3 }
+.position-tools { display: flex; align-items: center; gap: 8px; min-height: 59px; padding: 7px; border-top: 1px solid var(--rule); background: var(--bar) }
+.player-tag { min-width: 2rem; flex: none; color: var(--accent); text-align: center; font: 800 .85rem var(--mono) }
+.control { min-width: 0; flex: 1 }
+.position-pitch .action:not(:disabled), .phone-pitch .action:not(:disabled) { background: #b7d2bb }
+.position-bat .action:not(:disabled), .phone-bat .action:not(:disabled) { background: #a45243; color: #fff3e3 }
+.position-status { color: var(--muted); margin: 0; font-size: .85rem }
+.position-status[data-connected="true"] { color: var(--accent) }
 .control-body { display: flex; gap: 7px; align-items: stretch }
 .choices { gap: 1px; padding: 2px; flex: 1 1 auto; background: var(--bg) }
 .choices[hidden] { display: none }
@@ -93,7 +99,7 @@ svg { display: block; width: 19px; height: 19px; stroke: currentColor; stroke-wi
 .action { background: var(--accent, var(--pitch)); color: #142820; border: 0; min-height: 44px; padding: 6px 12px; display: inline-flex; align-items: center; justify-content: space-between; gap: 9px; font-size: .96rem; font-weight: 850; white-space: nowrap }
 .control-body .action { min-width: 120px; flex: 1 1 30% }
 .action:disabled { background: #304a3c; color: #c7d5cc }
-.control-bat .action:disabled { background: #543e38; color: #ebc2b8 }
+.position-bat .action:disabled, .phone-bat .action:disabled { background: #543e38; color: #ebc2b8 }
 .action:not(:disabled):hover { filter: brightness(1.08) }
 kbd { border: 1px solid currentColor; padding: 1px 4px; font: 700 .72rem/1.4 var(--mono) }
 dialog { width: min(420px, calc(100% - 24px)); background: var(--bar); color: var(--text); border: 1px solid var(--rule); padding: 0 }
@@ -128,8 +134,8 @@ dialog::backdrop { background: #0b1a13c7 }
   .view-tag, .readout { font-size: .75rem; padding: 4px 5px }
   .matchline { min-height: 39px; padding-inline: 5px; grid-template-columns: .65fr 1fr 1fr }
   .tools-row .text-button { padding: 0 3px; font-size: .75rem; gap: 2px }
-  .controls { gap: 4px; padding-top: 4px }
-  .control { padding: 4px }
+  .position-tools { gap: 3px; padding: 5px; min-height: 48px }
+  .player-tag { min-width: 1.5rem; font-size: .73rem }
   .control-body { flex-direction: column; gap: 4px }
   .choices button { min-height: 32px; padding: 0 3px; font-size: .8rem }
   .control-body .action { justify-content: center; min-width: 0 }
@@ -138,26 +144,99 @@ dialog::backdrop { background: #0b1a13c7 }
 @media (orientation: landscape) and (max-height: 550px) {
   .masthead { min-height: 45px }
   .board { min-height: 42px; margin-top: 3px }
-  .view { height: max(165px, calc(100svh - 190px)) }
+  .view { height: max(165px, calc(100svh - var(--field-offset-landscape, 177px))) }
   .matchline { min-height: 38px }
-  .controls { padding-top: 4px }
-  .control { padding: 4px }
+  .position-tools { min-height: 48px; padding: 5px }
 }
 
+.masthead > .top-actions { grid-column: 3 }
+.shell:has(.lobby:not([hidden])) { min-height: 100svh; display: grid; align-content: center; padding-block: 20px }
+.lobby { width: min(740px, 100%); margin-inline: auto }
+.lobby h1, .phone-screen h1 { margin: 0; font-size: clamp(1.26rem, 4vw, 1.7rem) }
+.lobby h1 { text-align: center; margin-bottom: 16px }
+.role-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(7px, 2vw, 14px) }
+.role-card { position: relative; min-width: 0; padding: 10px; display: grid; grid-template-rows: 1fr auto; align-content: start; border: 1px solid var(--rule); background: var(--bar); border-radius: var(--corner); --role-accent: var(--pitch) }
+.role-card.role-bat { --role-accent: var(--bat) }
+.role-card.is-selected { border-color: var(--role-accent) }
+.role-heading { margin: 0 }
+.role-select { display: grid; width: 100%; min-height: clamp(112px, 22vw, 176px); padding: 10px 6px; align-content: center; justify-items: center; gap: 5px; border: 0; border-radius: var(--corner); background: transparent; color: var(--text) }
+.role-select:hover { background: var(--bg) }
+.role-select svg { width: clamp(40px, 9vw, 58px); height: clamp(40px, 9vw, 58px); color: var(--role-accent) }
+.role-pitch .bat-icon, .role-bat .pitch-icon { display: none }
+.role-name { font-size: clamp(1.2rem, 4vw, 1.65rem); font-weight: 820 }
+.role-assignment { color: var(--role-accent); font-size: .85rem; font-weight: 750 }
+.is-bot .role-assignment { color: var(--muted) }
+.input-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+.input-choices button { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 5px 3px; min-height: 54px; border: 1px solid var(--rule); border-radius: var(--corner); background: transparent; color: var(--muted); font-size: .84rem; font-weight: 700 }
+.input-choices button[aria-pressed="true"] { border-color: var(--role-accent); color: var(--role-accent); background: var(--bg) }
+.input-choices svg { width: 21px; height: 21px }
+.card-connection { grid-column: 1; text-align: center; margin: 7px 0 0; font-size: .82rem; color: var(--muted) }
+.lobby-actions { display: grid; justify-items: center; gap: 10px; margin-top: 15px }
+.lobby-actions .mode { width: fit-content; margin: 0 }
+.lobby-actions .mode button { min-width: 70px }
+.lobby-actions .action { width: min(216px, 100%); justify-content: center }
+.pair-dialog .dialog-inner { justify-items: center; gap: 9px; text-align: center }
+.pair-dialog .dialog-top { width: 100%; text-align: left }
+.pair-dialog img { display: block; width: min(224px, 100%); height: auto; border-radius: var(--corner) }
+.pair-dialog .pair-state { color: var(--text); font-weight: 780 }
+.pair-link { color: var(--pitch); font-size: .88rem }
+.phone-screen { width: min(430px,calc(100% - 24px)); margin: 12vh auto 12px; padding: 24px; text-align: center; background: var(--bar); border: 1px solid var(--rule); border-radius: var(--corner) }
+.phone-screen > svg { width: 40px; height: 40px; color: var(--pitch); margin: 0 auto 10px }
+.phone-screen p { color: var(--muted); margin: 14px 0 }
+.phone-screen .action { margin-inline: auto }
+@media (max-width: 650px) {
+  .masthead > .top-actions { grid-column: 2 }
+}
+@media (max-width: 415px) {
+  .role-card { padding: 6px }
+  .input-choices { gap: 4px }
+  .input-choices button { font-size: .76rem }
+}
+
+.phone-screen { --accent: var(--pitch); text-align: left }
+.phone-heading { display: flex; justify-content: space-between; align-items: center }
+.phone-heading .player-tag { padding: 5px 8px; border: 1px solid var(--rule); border-radius: var(--corner) }
+.phone-screen .choices button { min-height: 48px }
+.phone-screen .phone-pitch, .phone-screen .phone-bat { display: grid; gap: 12px }
+.phone-bat { --accent: var(--bat) }
+.aim-buttons { display: grid; grid-template-columns: repeat(3, 48px); justify-content: center; gap: 5px }
+.aim-buttons button { min-height: 44px; border: 1px solid var(--rule); border-radius: var(--corner); background: var(--bg); color: var(--text) }
+.aim-buttons button:disabled { opacity: .55 }
+.aim-buttons button:first-child, .aim-buttons button:last-child { grid-column: 2 }
+.aim-buttons button:nth-child(2) { grid-column: 1 }
+.phone-screen .phone-primary { width: 100%; justify-content: center; min-height: 58px }
+.phone-bat .phone-primary.hit-cue:not(:disabled) { background: var(--text); color: #8e4236 }
+#phone-game-status:empty { display: none }
+#phone-link { margin: 12px 0 0; border-color: var(--rule) }
+
+.arena { position: relative }
+.pause-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #0b1a1378 }
+.pause-overlay .action { background: var(--text); justify-content: center; min-width: 125px }
+
 </style>
+
 
 
 </head>
 <body>
 <main class="shell">
+  <section id="lobby" class="lobby" aria-label="플레이 설정">
+    <h1>포지션 선택</h1>
+    <div id="role-cards" class="role-cards"></div>
+    <div class="lobby-actions">
+      <div class="mode" role="group" aria-label="인원">
+        <button id="mode-solo" type="button" aria-pressed="true">1인</button>
+        <button id="mode-local" type="button" aria-pressed="false">2인</button>
+      </div>
+      <button id="start-game" class="action" type="button">경기 시작</button>
+    </div>
+  </section>
+  <div id="game" hidden>
   <header class="masthead">
     <div class="field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" transform="rotate(45 12 12)"/><path d="m9 13 3 2 3-2v-4H9Z"/></svg></div>
-    <div class="mode" role="group" aria-label="플레이 모드">
-      <button id="mode-local" type="button" aria-pressed="true">2인 대전</button>
-      <button id="mode-solo" type="button" aria-pressed="false">혼자 타격</button>
-    </div>
     <div class="top-actions">
-      <button id="motion-open" class="utility" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M11 17h2M4 8v8M20 8v8"/></svg><span>모션</span><i id="motion-dot" hidden></i></button>
+      <button id="setup-open" class="utility" type="button">플레이 설정</button>
+      <button id="pause" class="utility icon" type="button" aria-label="일시정지 (Space)" title="일시정지 (Space)" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path id="pause-icon" d="M9 5v14m6-14v14"/></svg></button>
       <button id="sound" class="utility icon" type="button" aria-label="소리 켜기" title="소리 켜기" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path id="sound-waves" d="m16 9 5 6m0-6-5 6"/></svg></button>
       <button id="fullscreen" class="utility icon fullscreen" type="button" aria-label="전체 화면" title="전체 화면"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg></button>
     </div>
@@ -173,20 +252,56 @@ dialog::backdrop { background: #0b1a13c7 }
     <div class="board-side"><span>득점</span><output id="runs">0</output></div>
   </section>
 
-  <section class="arena" aria-label="투수와 타자의 1인칭 경기 화면">
-    <div class="view view-pitch">
-      <canvas id="pitch-canvas" aria-label="투수의 1인칭 시점. 클릭하거나 WASD를 눌러 조준"></canvas>
-      <div class="view-top"><span class="view-tag" id="pitch-side">투수</span><span class="readout" id="speed"></span></div>
-      <span class="sr-only" id="aim-label">중앙 조준</span>
+  <section class="arena" aria-label="투수와 타자의 3인칭 경기 화면">
+    <div class="position position-pitch">
+      <div class="view view-pitch">
+        <canvas id="pitch-canvas" aria-label="투수 뒤쪽 경기 화면. 클릭하거나 WASD를 눌러 조준"></canvas>
+        <div class="view-top"><span class="view-tag" id="pitch-side">투수</span><span class="readout" id="speed"></span></div>
+        <span class="sr-only" id="aim-label">중앙 조준</span>
+      </div>
+      <div class="position-tools">
+        <span class="player-tag" id="pitch-player"></span>
+        <div class="control" id="pitch-keyboard" hidden>
+          <div class="control-body">
+            <div id="pitch-types" class="choices" role="group" aria-label="구종">
+              <button type="button" data-pitch="fast" aria-pressed="true">직구</button>
+              <button type="button" data-pitch="curve" aria-pressed="false">커브</button>
+              <button type="button" data-pitch="change" aria-pressed="false">체인지업</button>
+            </div>
+            <button id="pitch" class="action" type="button"><span id="pitch-action-label">던지기</span><kbd>F</kbd></button>
+          </div>
+        </div>
+        <p class="position-status" id="pitch-device" role="status" hidden></p>
+      </div>
     </div>
-    <div class="view view-bat">
-      <canvas id="bat-canvas" aria-label="타자의 1인칭 시점"></canvas>
-      <div class="view-top"><span class="view-tag">타자</span><span class="readout" id="distance"></span></div>
-      <span class="sr-only" id="bat-read">타격 대기</span>
-      <div id="hit-timing" class="hit-timing" hidden aria-hidden="true">hit!</div>
+    <div class="position position-bat">
+      <div class="view view-bat">
+        <canvas id="bat-canvas" aria-label="타자 어깨 너머 경기 화면"></canvas>
+        <div class="view-top"><span class="view-tag" id="bat-side">타자</span><span class="readout" id="distance"></span></div>
+        <span class="sr-only" id="bat-read">타격 대기</span>
+        <div id="hit-timing" class="hit-timing" hidden aria-hidden="true">hit!</div>
+      </div>
+      <div class="position-tools">
+        <span class="player-tag" id="bat-player"></span>
+        <div class="control" id="bat-keyboard" hidden>
+          <div class="control-body">
+            <div id="swing-types" class="choices" role="group" aria-label="타구 방향">
+              <button type="button" data-direction="-1" aria-label="왼쪽 타격" aria-pressed="false">좌</button>
+              <button type="button" data-direction="0" aria-label="중앙 타격" aria-pressed="true">중</button>
+              <button type="button" data-direction="1" aria-label="오른쪽 타격" aria-pressed="false">우</button>
+            </div>
+            <button id="swing" class="action" type="button" disabled>스윙 <kbd>J</kbd></button>
+          </div>
+        </div>
+        <p class="position-status" id="bat-device" role="status" hidden></p>
+      </div>
+    </div>
+    <div id="pause-overlay" class="pause-overlay" hidden>
+      <button id="resume" class="action" type="button">계속 <kbd>Space</kbd></button>
     </div>
   </section>
 
+  <div class="game-bar">
   <div class="matchline">
     <span id="pitch-number">0구</span>
     <p id="match-state" aria-describedby="announcement" role="status" aria-live="polite">투구 준비</p>
@@ -196,41 +311,47 @@ dialog::backdrop { background: #0b1a13c7 }
       <button id="reset" class="text-button" type="button" aria-label="경기 다시 시작" title="경기 다시 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg></button>
     </div>
   </div>
-
-  <section class="controls" aria-label="조작">
-    <div class="control control-pitch">
-      <div class="control-body">
-        <div id="pitch-types" class="choices" role="group" aria-label="구종">
-          <button type="button" data-pitch="fast" aria-pressed="true">직구</button>
-          <button type="button" data-pitch="curve" aria-pressed="false">커브</button>
-          <button type="button" data-pitch="change" aria-pressed="false">체인지업</button>
-        </div>
-        <button id="pitch" class="action" type="button"><span id="pitch-action-label">던지기</span><kbd>F</kbd></button>
-      </div>
-    </div>
-    <div class="control control-bat">
-      <div class="control-body">
-        <div id="swing-types" class="choices" role="group" aria-label="타구 방향">
-          <button type="button" data-direction="-1" aria-label="왼쪽 타격" aria-pressed="false">좌</button>
-          <button type="button" data-direction="0" aria-label="중앙 타격" aria-pressed="true">중</button>
-          <button type="button" data-direction="1" aria-label="오른쪽 타격" aria-pressed="false">우</button>
-        </div>
-        <button id="swing" class="action" type="button" disabled>스윙 <kbd>Space</kbd></button>
-      </div>
-    </div>
-  </section>
+  </div>
+  </div>
 </main>
 
-<dialog id="motion-dialog">
-  <form method="dialog" class="dialog-inner">
-    <div class="dialog-top"><h2>모션 조작</h2><button class="utility icon" type="submit" aria-label="닫기">×</button></div>
-    <p>스마트폰을 쥐고 손목을 짧게 움직이세요.</p>
-    <label for="motion-role" class="sr-only">조작할 포지션</label>
-    <select id="motion-role"><option value="both">투수와 타자</option><option value="pitch">투수</option><option value="bat">타자</option></select>
-    <div class="dialog-actions"><button id="motion-on" class="action" type="button">센서 켜기</button><button id="motion-off" class="utility" type="button" hidden>센서 끄기</button></div>
-    <p id="motion-status" role="status"></p>
-  </form>
+<dialog id="pair-dialog" class="pair-dialog" aria-labelledby="pair-title" aria-describedby="pair-note">
+  <div class="dialog-inner">
+    <form method="dialog" class="dialog-top">
+      <h2 id="pair-title">휴대폰 연결</h2>
+      <button class="utility icon" type="submit" aria-label="닫기" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </form>
+    <img id="pair-image" width="224" height="224" alt="" hidden>
+    <p id="pair-state" class="pair-state" role="status"></p>
+    <p id="pair-note" hidden>컴퓨터와 휴대폰을 같은 Wi-Fi에 연결하고 QR을 스캔하세요.</p>
+    <a id="pair-link" class="pair-link" hidden>연결 링크 열기</a>
+    <button id="pair-retry" class="utility" type="button" hidden>다시 시도</button>
+  </div>
 </dialog>
+
+<template id="role-card">
+  <article class="role-card">
+    <h2 class="role-heading">
+      <button class="role-select" type="button" aria-pressed="false">
+        <svg class="pitch-icon" aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="M11 13a16 16 0 0 1 0 22m26-22a16 16 0 0 0 0 22M13 17l5-2m-3 7 5-1m-5 6 5 1m-7 3 5 2m17-16-5-2m3 7-5-1m5 6-5 1m7 3-5 2"/></svg>
+        <svg class="bat-icon" aria-hidden="true" viewBox="0 0 48 48"><path d="m9 38 3 3 4-4-1-2 22-20c4-4 3-7 1-9s-5-3-9 1L11 33 9 34Z"/><path d="m13 30 5 5m-1-9 5 5"/><circle cx="33" cy="34" r="5"/></svg>
+        <span class="role-name"></span>
+        <span class="role-assignment"></span>
+      </button>
+    </h2>
+    <div class="input-choices" role="group">
+      <button type="button" data-input="keyboard" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h1m4 0h1m4 0h1M6 13h1m4 0h1m4 0h1m-8 3h6"/></svg>
+        키보드 조작
+      </button>
+      <button type="button" data-input="phone" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2M3 8v8m18-8v8"/></svg>
+        휴대폰 조작
+      </button>
+    </div>
+    <p class="card-connection" role="status" hidden></p>
+  </article>
+</template>
 <script>
 "use strict";
 
@@ -246,22 +367,102 @@ window.DiamondField = (() => {
     const next = poses.findIndex(pose => pose[0] > time);
     if (next < 1) return poses[next === 0 ? 0 : poses.length - 1].slice(1);
     const a = poses[next - 1], b = poses[next];
-    const progress = smooth((time - a[0]) / (b[0] - a[0]));
-    return a.slice(1).map((value, i) => blend(value, b[i + 1], progress));
+    const span = b[0] - a[0];
+    const progress = (time - a[0]) / span;
+    const squared = progress * progress;
+    const cubed = squared * progress;
+    const before = poses[next - 2], after = poses[next + 1];
+    const tangent = (left, right) => left * right > 0 ? 2 * left * right / (left + right) : 0;
+    return a.slice(1).map((value, index) => {
+      const column = index + 1;
+      const end = b[column];
+      const slope = (end - value) / span;
+      const entry = before ? tangent((value - before[column]) / (a[0] - before[0]), slope) * span : 0;
+      const exit = after ? tangent(slope, (after[column] - end) / (after[0] - b[0])) * span : 0;
+      return value + (end - value) * (3 * squared - 2 * cubed)
+        + entry * (cubed - 2 * squared + progress) + exit * (cubed - squared);
+    });
   }
   const minus = (a, b) => at(a.x - b.x, a.y - b.y, a.z - b.z);
+  const offset = (point, vector, length) => at(point.x + vector.x * length, point.y + vector.y * length, point.z + vector.z * length);
   const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
   const cross = (a, b) => at(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
   const norm = (v) => {
     const length = Math.hypot(v.x, v.y, v.z);
     return at(v.x / length, v.y / length, v.z / length);
   };
+  const radians = degrees => degrees * Math.PI / 180;
+  const batTrack = [
+    // Milliseconds, weight shift, torso turn, grip x/y/z, bat yaw, elevation.
+    [0,    0,    0,   1.02, 1.50,  .10,  -34, 50],
+    [35,  -.06, -.18, 1.09, 1.55,  .02,  -48, 50],
+    [70,   .07,  .29, 1.08, 1.44,  .02, -130, 16],
+    [100,  .19,  .60,  .91, 1.35,  .18, -185,  3],
+    [146,  .25,  .73,  .94, 1.39,  .50, -224, 11],
+    [204,  .25,  .77, 1.12, 1.49,  .58, -255, 28],
+    [290,  .22,  .76, 1.27, 1.62,  .56, -288, 53],
+    [415,  .12,  .40, 1.38, 1.56,  .32, -280, 77],
+    [530,  .02,  .12, 1.19, 1.46,  .02,  -61, 72],
+    [620,  0,    0,   1.02, 1.50,  .10,  -34, 50],
+  ];
+
+  function elbowFor(shoulder, hand, bend) {
+    const reach = minus(hand,shoulder);
+    const length = Math.hypot(reach.x,reach.y,reach.z);
+    if (length < .04) return offset(shoulder,norm(bend),.30);
+    const axis = norm(reach);
+    const fraction = .50;
+    const joint = offset(shoulder,axis,length*fraction);
+    const bendDirection = minus(bend,offset(at(0,0,0),axis,dot(bend,axis)));
+    const bendLength = Math.hypot(bendDirection.x,bendDirection.y,bendDirection.z);
+    const lift = Math.sqrt(Math.max(0,.33**2-(length*fraction)**2));
+    return bendLength > .05 ? offset(joint,norm(bendDirection),lift) : joint;
+  }
+
+  function batterPose(frame) {
+    const [shift, turn, x, y, z, azimuth, elevation] = samplePose(frame.swing, batTrack);
+    const yaw = radians(azimuth), tilt = radians(elevation);
+    const base = at(Math.cos(yaw)*Math.cos(tilt), Math.sin(tilt), Math.sin(yaw)*Math.cos(tilt));
+    let grip = at(x,y,z);
+    let direction = base;
+    if (frame.swingPoint) {
+      const strength = smooth(1 - clamp(Math.abs(frame.swing-frame.impact)/52,0,1));
+      const reach = minus(frame.swingPoint,grip);
+      if (strength && Math.hypot(reach.x,reach.y,reach.z) > .07) {
+        const target = offset(frame.swingPoint,norm(reach),-.72);
+        grip = at(x+clamp(target.x-x,-.38,.40)*strength,
+          y+clamp(target.y-y,-.28,.30)*strength,z+clamp(target.z-z,-.38,.42)*strength);
+        const aimed = norm(minus(frame.swingPoint,grip));
+        const mixed = at(blend(base.x,aimed.x,strength),blend(base.y,aimed.y,strength),blend(base.z,aimed.z,strength));
+        if (Math.hypot(mixed.x,mixed.y,mixed.z) > .05) direction = norm(mixed);
+      }
+    }
+    const bodyX = 1.40-shift;
+    const bodyZ = .31+shift*.48;
+    const angle = -.38+turn*1.82;
+    const across = at(Math.sin(angle),0,Math.cos(angle));
+    const shoulder = at(bodyX-.07*turn,1.42,bodyZ+.06);
+    const rearShoulder = offset(shoulder,across,-.24);
+    const leadShoulder = offset(shoulder,across,.24);
+    const leftHand = offset(grip,direction,-.061);
+    const rightHand = offset(grip,direction,.061);
+    const leftElbow = elbowFor(leadShoulder,leftHand,at(-.49,-1,.24));
+    const rightElbow = elbowFor(rearShoulder,rightHand,at(.65,-.43,-.52));
+    return {
+      shift, turn, bodyX, bodyZ, shoulder, grip, barrel: offset(grip,direction,.84),
+      leftHand, rightHand, leadShoulder, rearShoulder, leftElbow, rightElbow,
+    };
+  }
+
   const axes = {
-    pitch: [at(.04, 1.73, 18.84), at(0, .68, 2)],
-    bat: [at(-.74, 1.75, -2.75), at(-.18, .18, 10.3)],
+    pitch: [at(1.69, 2.13, 22.18), at(0, 1.10, 3.5)],
+    bat: [at(.68, 1.49, -2.35), at(.12, .46, 9.6)],
   };
   const grass = ["#3f6c44", "#345d3c"];
   const batColor = { top: "#b65b4f", dark: "#672f2d", trim: "#f1dbbf", hat: "#853c38", peak: "#431f22" };
+  const skin = { light: "#c48b6a", dark: "#98654e" };
+  const mittColor = { light: "#a5744f", dark: "#644736", seam: "#c69b71" };
+  const wood = { light: "#d8ac74", dark: "#926847", grip: "#44362d" };
   const pitchColor = { top: "#e7ddc7", dark: "#929e83", trim: "#457259", hat: "#305647", peak: "#19372d" };
 
   function makeView(canvas, role) {
@@ -497,46 +698,146 @@ window.DiamondField = (() => {
       field();
     }
 
+    function along(a, b, amount) {
+      return { x: blend(a.x,b.x,amount), y: blend(a.y,b.y,amount) };
+    }
+
+    function tapered(a, b, from, to, light, dark) {
+      const distance = Math.hypot(b.x-a.x,b.y-a.y);
+      if (distance < .05) return;
+      const normal = { x: (a.y-b.y)/distance, y: (b.x-a.x)/distance };
+      const edge = (point, width) => ({ x: point.x + normal.x*width, y: point.y + normal.y*width });
+      const corners = [edge(a,-from),edge(b,-to),edge(b,to),edge(a,from)];
+      shape(context,corners,light);
+      shape(context,[a,b,corners[2],corners[3]],dark);
+    }
+
+    function arm(shoulder, elbow, wrist, width, uniform) {
+      const cuff = along(shoulder,elbow,.76);
+      tapered(shoulder,cuff,width*1.08,width*.85,uniform.top,uniform.dark);
+      tapered(cuff,elbow,width*.85,width*.72,skin.light,skin.dark);
+      ellipse(context,elbow.x,elbow.y,width*.71,width*.71,skin.light);
+      tapered(elbow,wrist,width*.73,width*.49,skin.light,skin.dark);
+    }
+
+    function mitt(center, radius, angle) {
+      const ctx = context;
+      const points = [
+        [-.48,.66],[-.81,.40],[-.96,-.01],[-.94,-.43],[-.77,-.62],[-.67,-.59],
+        [-.56,-.87],[-.34,-.97],[-.14,-.87],[.02,-.98],[.25,-.94],[.46,-.70],
+        [.55,-.38],[.78,-.52],[.97,-.32],[.95,.09],[.64,.47],[.20,.71],
+      ];
+      const point = (x,y) => ({ x:x*radius, y:y*radius });
+      ctx.save();
+      ctx.translate(center.x,center.y);
+      ctx.rotate(angle);
+      shape(ctx,points.map(([x,y]) => point(x,y)),mittColor.light);
+      shape(ctx,[point(-.65,-.43),point(-.32,-.68),point(.13,-.61),point(.44,-.28),
+        point(.64,.06),point(.31,.37),point(-.24,.45),point(-.61,.25)],mittColor.dark);
+      if (radius >= 6) {
+        for (const [a,b] of [[[-.73,-.50],[-.55,-.31]],[[-.36,-.81],[-.24,-.56]],[[.11,-.82],[.17,-.55]],[[.77,-.29],[.57,-.16]]]) {
+          segment(ctx,point(...a),point(...b),mittColor.seam,Math.max(.7,radius*.055));
+        }
+      }
+      ctx.restore();
+    }
+
+    function batShape(grip, tip, width) {
+      const knob = along(grip,tip,-.12);
+      const barrel = along(grip,tip,.38);
+      const end = along(grip,tip,.93);
+      tapered(knob,barrel,width*.32,width*.49,wood.grip,wood.dark);
+      tapered(barrel,end,width*.49,width,wood.light,wood.dark);
+      tapered(end,tip,width,width*.68,wood.light,wood.dark);
+    }
+
+    function jersey(top, hip, left, right, uniform) {
+      const across = norm(minus(right,left));
+      const forward = at(-across.z,0,across.x);
+      const ring = (center, width, depth) => [
+        offset(offset(center,across,-width),forward,-depth),
+        offset(offset(center,across,width),forward,-depth),
+        offset(offset(center,across,width),forward,depth),
+        offset(offset(center,across,-width),forward,depth),
+      ];
+      const upper = ring(top,.266,.113);
+      const lower = ring(hip,.175,.122);
+      const faces = upper.map((a,i) => {
+        const j = (i+1)%4;
+        return { points:[a,upper[j],lower[j],lower[i]], color:i%2 ? uniform.dark : uniform.top };
+      });
+      faces.push({ points:upper, color:uniform.top });
+      faces.sort((a,b) => b.points.reduce((sum,p) => sum+camera(p).z,0) - a.points.reduce((sum,p) => sum+camera(p).z,0));
+      for (const face of faces) {
+        const points = face.points.map(project);
+        if (points.every(Boolean)) shape(context,points,face.color);
+      }
+    }
+
     function player(uniform, pose) {
       const projected = Object.fromEntries(Object.entries(pose).map(([key, point]) => [key, project(point)]));
       if (Object.values(projected).some(point => !point)) return;
-      const { groundPoint, hip, shoulder, head, frontKnee, frontFoot, backKnee, backFoot,
-        gloveElbow, glove, throwElbow, hand, barrel } = projected;
+      const { groundPoint, head, frontKnee, frontFoot, backKnee, backFoot, gloveElbow, glove,
+        throwElbow, hand, barrel, grip, leadShoulder, rearShoulder, look } = projected;
       const ctx = context;
-      const size = groundPoint.scale * 1.17;
-      const boot = "#252827", pants = "#dfddd1", shade = "#9c9c95", skin = "#c48b6a";
+      const size = groundPoint.scale;
+      const boot = "#252827", pants = "#dfddd1", shade = "#a8a89c";
+      ellipse(ctx,groundPoint.x+size*.09,groundPoint.y,size*.37,size*.081,"#171d1940");
+      for (const foot of [pose.frontFoot,pose.backFoot]) {
+        const contact = project(at(foot.x,.031,foot.z));
+        const opacity = .46 * (1-clamp((foot.y-.08)/.34,0,1));
+        ellipse(ctx,contact.x+size*.021,contact.y,size*.088,size*.031,`rgba(23,29,25,${opacity})`);
+      }
+      const across = norm(minus(pose.leadShoulder,pose.rearShoulder));
+      const backHip = project(offset(pose.hip,across,-.12));
+      const frontHip = project(offset(pose.hip,across,.12));
+      for (const [upper,knee,foot,color] of [[backHip,backKnee,backFoot,shade],[frontHip,frontKnee,frontFoot,pants]]) {
+        const cuff = { x:foot.x,y:foot.y-size*.061 };
+        tapered(upper,knee,size*.115,size*.092,color,shade);
+        ellipse(ctx,knee.x,knee.y,size*.09,size*.087,color);
+        tapered(knee,cuff,size*.09,size*.059,color,shade);
+        segment(ctx,foot,{ x:foot.x+(look.x-head.x)*.68,y:foot.y-size*.004 },boot,size*.10);
+      }
 
-      const hipSide = (direction) => ({ x:hip.x+direction*size*.175, y:hip.y });
-      const shoulderSide = (direction) => ({ x:shoulder.x+direction*size*.235, y:shoulder.y });
-      ellipse(ctx, groundPoint.x+size*.10, groundPoint.y+size*.04, size*.62, size*.12, "#171d1955");
-      for (const [side, knee, foot, color] of [[-1, backKnee, backFoot, shade], [1, frontKnee, frontFoot, pants]]) {
-        segment(ctx,hipSide(side),knee,color,size*.23);
-        segment(ctx,knee,foot,color,size*.17);
-        segment(ctx,foot,{ x:foot.x+size*.13,y:foot.y },boot,size*.13);
+      function glovedArm() {
+        arm(leadShoulder,gloveElbow,glove,size*.093,uniform);
+        if (!barrel) mitt(glove,size*.15,.16);
       }
-      const armSide = role === "bat" ? -1 : 1;
-      segment(ctx,shoulderSide(-armSide),gloveElbow,uniform.dark,size*.16);
-      segment(ctx,gloveElbow,glove,skin,size*.12);
-      shape(ctx,[shoulderSide(-1),shoulderSide(1),hipSide(1),hipSide(-1)],uniform.top);
-      shape(ctx,[shoulderSide(-1),shoulder,{ x:hip.x-size*.08,y:hip.y },hipSide(-1)],uniform.dark);
-      segment(ctx,hipSide(-1),hipSide(1),uniform.peak,size*.06);
+
+      function otherArm() {
+        arm(rearShoulder,throwElbow,hand,size*.095,uniform);
+        if (!barrel) ellipse(ctx,hand.x,hand.y,size*.051,size*.063,skin.light);
+      }
+
+      const rearNear = camera(pose.rearShoulder).z < camera(pose.leadShoulder).z;
+      const nearArm = rearNear ? otherArm : glovedArm;
+      (rearNear ? glovedArm : otherArm)();
+      const neckTop = project(at(pose.head.x,pose.head.y-.10,pose.head.z));
+      jersey(pose.shoulder,pose.hip,pose.leadShoulder,pose.rearShoulder,uniform);
+      const collar = project(at(pose.shoulder.x,pose.shoulder.y+.005,pose.shoulder.z));
+      ellipse(ctx,collar.x,collar.y,size*.087,size*.034,uniform.peak);
+      tapered(collar,neckTop,size*.066,size*.060,skin.light,skin.dark);
+      ellipse(ctx,head.x,head.y+size*.043,size*.113,size*.143,skin.dark);
+      const face = along(head,look,.34);
+      ellipse(ctx,face.x,face.y+size*.054,size*.084,size*.114,skin.light);
+      ellipse(ctx,head.x,head.y-size*.040,size*.136,size*.113,uniform.hat);
+      segment(ctx,{ x:head.x,y:head.y-size*.006 },{ x:look.x,y:look.y-size*.004 },uniform.peak,size*.052);
       if (barrel) {
-        segment(ctx,hand,barrel,"#654531",size*.098);
-        const handle = { x:blend(hand.x,barrel.x,.36), y:blend(hand.y,barrel.y,.36) };
-        segment(ctx,handle,barrel,"#d8ac74",size*.076);
-      } else {
-        ellipse(ctx,glove.x,glove.y,size*.14,size*.105,"#805b41");
+        const guard = along(head,face,.28);
+        shape(ctx,[
+          {x:guard.x-size*.087,y:guard.y-size*.018},{x:guard.x+size*.008,y:guard.y-size*.009},
+          {x:guard.x+size*.038,y:guard.y+size*.113},{x:guard.x-size*.061,y:guard.y+size*.120},
+        ],uniform.hat);
       }
-      segment(ctx,shoulderSide(armSide),throwElbow,uniform.top,size*.17);
-      segment(ctx,throwElbow,hand,skin,size*.108);
-      ellipse(ctx,hand.x,hand.y,size*.069,size*.078,skin);
-      ellipse(ctx,head.x,head.y,size*.17,size*.197,skin);
-      ellipse(ctx,head.x,head.y-size*.105,size*.197,size*.107,uniform.hat);
-      segment(ctx,{ x:head.x-size*.15,y:head.y-size*.07 },{ x:head.x+size*.22,y:head.y-size*.07 },uniform.peak,size*.053);
-      ellipse(ctx,head.x+size*.055,head.y-size*.12,size*.03,size*.033,uniform.trim);
+      nearArm();
+      if (barrel) {
+        batShape(grip,barrel,size*.043);
+        ellipse(ctx,glove.x,glove.y,size*.052,size*.061,"#dcc9aa");
+        ellipse(ctx,hand.x,hand.y,size*.053,size*.061,"#f1e5cc");
+      }
     }
 
-    function pitcher(phase) {
+    function pitcherPose(phase) {
       const [lift, step, drive, lean] = samplePose(phase, [
         [0, 0, 0, 0, 0], [.30, .63, .04, -.10, -.11], [.66, .24, .81, .17, .06],
         [1, 0, 1, .48, .16], [1.30, 0, 1, .70, .29], [1.63, 0, .92, .61, .16], [2, 0, .79, .51, 0],
@@ -553,9 +854,11 @@ window.DiamondField = (() => {
       ]);
       const backLift = .42 * Math.sin(Math.PI * clamp((phase - 1) / .92, 0, 1));
       const z = 18.58 - drive;
-      player(pitchColor, {
+      const shoulder = at(-lean*.32,1.47-lean,z-lean*.75);
+      const head = at(-lean*.52,1.78-lean,z-lean*1.5);
+      return {
         groundPoint: at(0,0,z), hip: at(-.02,.87-lean*.22,z),
-        shoulder: at(-lean*.32,1.47-lean,z-lean*.75), head: at(-lean*.52,1.78-lean,z-lean*1.5),
+        shoulder, head, look: at(head.x,head.y,head.z-.22),
         frontKnee: at(-.23,.46+lift*.83,18.41-step*.71),
         frontFoot: at(-.26,.08+lift*.54,18.36-step*.94),
         backKnee: at(.25,.47+backLift*.43,18.61-backLift*.83),
@@ -563,34 +866,22 @@ window.DiamondField = (() => {
         gloveElbow: at(-.36,1.32-lean,z-.22),
         glove: at(-.26-.14*step,1.21+lift*.39-lean,z-.43-.34*step),
         throwElbow: at(ex,ey,ez), hand: at(hx,hy,hz),
-      });
+        leadShoulder: offset(shoulder,at(-1,0,-.16),.23),
+        rearShoulder: offset(shoulder,at(1,0,.16),.23),
+      };
     }
 
-    function batter(frame) {
-      const [shift, turn, gx, gy, gz, bx, by, bz] = samplePose(frame.swing, [
-        [0, 0, 0, -1.61,1.38,-.10, -1.94,2.08,-.35],
-        [35, -.06, -.16, -1.71,1.47,-.12, -2.15,2.07,-.54],
-        [72, .06, .10, -1.39,1.44,.20, -1.46,1.75,.70],
-        [100, .19, .48, -1.01,1.35,.24, -.17,1.36,.12],
-        [184, .26, .68, -1.02,1.47,.46, -.94,1.50,1.29],
-        [302, .22, .75, -1.12,1.72,.42, -1.21,2.34,.65],
-        [433, .10, .48, -1.43,1.32,.32, -1.55,1.13,1.16],
-        [620, 0, 0, -1.61,1.38,-.10, -1.94,2.08,-.35],
-      ]);
-      const target = frame.swingPoint;
-      const timing = smooth(1 - clamp(Math.abs(frame.swing - frame.impact) / 56, 0, 1));
-      const x = -1.40 + shift;
-      const move = timing && target ? .34 * timing * target.x : 0;
-      const hand = at(gx + move, blend(gy,target?.y ?? gy,timing*.66),gz);
-      const barrel = at(blend(bx,target?.x ?? bx,timing),blend(by,target?.y ?? by,timing),blend(bz,target?.z ?? bz,timing));
-      player(batColor, {
-        groundPoint: at(x,0,.31), hip: at(x,.81,.29),
-        shoulder: at(x+.09*turn,1.39,.32+.09*turn), head: at(x+.15*turn,1.70,.30),
-        frontKnee: at(-1.12,.44,.51+.26*shift), frontFoot: at(-1.09,.07,.66+.39*shift),
-        backKnee: at(-1.62,.42,.14+.17*turn), backFoot: at(-1.70,.07,.02+.16*turn),
-        gloveElbow: at(hand.x-.30,hand.y-.18,hand.z+.13), glove: at(hand.x-.07,hand.y-.06,hand.z+.04),
-        throwElbow: at(hand.x-.17,hand.y-.24,hand.z-.15), hand, barrel,
-      });
+    function battingPlayer(frame) {
+      const { shift, turn, bodyX, bodyZ, shoulder, grip, leftHand, rightHand, leftElbow, rightElbow, barrel, leadShoulder, rearShoulder } = batterPose(frame);
+      const head = at(bodyX-.15*turn,1.70,bodyZ-.01);
+      return {
+        groundPoint: at(bodyX,0,bodyZ), hip: at(bodyX,.81,bodyZ-.02),
+        shoulder, head, look: at(head.x-.08,head.y,head.z+.21),
+        frontKnee: at(1.12,.44,.51+.26*shift), frontFoot: at(1.09,.07,.66+.39*shift),
+        backKnee: at(1.62,.42,.14+.17*turn), backFoot: at(1.70,.07,.02+.16*turn),
+        gloveElbow: leftElbow, glove: leftHand, throwElbow: rightElbow, hand: rightHand,
+        grip, barrel, leadShoulder, rearShoulder,
+      };
     }
 
     function strikeZone(aim, showAim, live, replay) {
@@ -664,161 +955,229 @@ window.DiamondField = (() => {
       baseball(p.x,p.y,clamp(p.scale*.105,2,13),spin);
     }
 
-    function gearShape(points, fill, stroke = "#1a1714", width = 1.6) {
-      const ctx = context;
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      for (const point of points.slice(1)) {
-        if (point.length === 6) ctx.bezierCurveTo(...point);
-        else ctx.lineTo(...point);
-      }
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      if (width) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = width;
-        ctx.stroke();
-      }
-    }
-
-    function pitchGear(frame) {
-      const ctx = context;
-      const scale = Math.min(w*.32,h*.44);
-      const [gloveX, gloveY, gloveAngle, handX, handY, handAngle, handDepth, releaseWeight] = samplePose(frame.pitch, [
-        [0, .19,1.03,-.10, .83,.91,0,.74,0],
-        [.20, .32,.94,-.10, .69,.81,-.15,.71,0],
-        [.45, .45,.90,.19, .60,.72,-.45,.72,0],
-        [.68, .39,.83,.31, .97,.69,-.63,.81,0],
-        [.85, .26,.90,.11, .98,.36,-.42,.79,.20],
-        [1, .15,1.01,-.36, .81,.24,.15,.56,1],
-        [1.20, .11,1.08,-.52, .61,.55,.77,.64,.17],
-        [1.46, .16,1.09,-.40, .37,.83,1.07,.79,0],
-        [1.70, .19,1.08,-.19, .33,1.04,.86,.78,0],
-        [2, .19,1.03,-.10, .39,1.25,.45,.60,0],
-      ]);
-      ctx.save();
-      ctx.translate(w*gloveX,h*gloveY);
-      ctx.rotate(gloveAngle);
-      ctx.scale(scale / 100, scale / 100);
-      const leather = ctx.createLinearGradient(-39,-69,36,22);
-      leather.addColorStop(0,"#bf885b");
-      leather.addColorStop(.47,"#815335");
-      leather.addColorStop(1,"#422c21");
-      gearShape([[-45,26],[-23,-8],[-8,-43],[15,-34],[13,1],[4,25]],"#cbbf85");
-      gearShape([[-30,-18],[-51,-34,-48,-54,-36,-68],[-24,-88,-18,-83,-15,-74],[-5,-103,4,-108,12,-94],[20,-104,31,-98,32,-81],[49,-87,54,-70,43,-53],[51,-56,62,-51,56,-40],[51,-20,36,-14,25,-11],[14,9,-9,14,-30,-18]],leather);
-      gearShape([[-27,-37],[-11,-62],[8,-71],[27,-62],[39,-44],[20,-24],[-1,-19]],"#533628","#aa774f");
-      gearShape([[-33,-60],[-21,-72],[-15,-67],[-23,-49]],"#b77f53");
-      gearShape([[-6,-86],[4,-95],[11,-86],[6,-68]],"#b77f53");
-      gearShape([[16,-85],[26,-91],[30,-81],[23,-65]],"#af774d");
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = "#e3b380";
-      ctx.setLineDash([3,4]);
-      ctx.beginPath();
-      ctx.moveTo(-29,-43);
-      ctx.quadraticCurveTo(-33,-26,-12,-18);
-      ctx.quadraticCurveTo(18,-8,43,-38);
-      ctx.stroke();
-      ctx.restore();
-
-      const release = project(pitchRelease);
-      const x = blend(w*handX,release.x,releaseWeight);
-      const y = blend(h*handY,release.y,releaseWeight);
-      const unit = scale * handDepth / 115;
-      const wrist = { x:x-34*unit*Math.sin(handAngle), y:y+34*unit*Math.cos(handAngle) };
-      const elbow = { x:Math.max(w*.73,wrist.x+scale*.24), y:Math.min(h*1.17,wrist.y+scale*.43) };
-      const shoulder = { x:w*1.10, y:h*1.15 };
-      segment(ctx,shoulder,elbow, "#3b594c",scale*.26);
-      segment(ctx,shoulder,elbow, "#b8b4a0",scale*.194);
-      segment(ctx,elbow,wrist,"#6b4b3b",scale*.14);
-      segment(ctx,elbow,wrist,"#b67c58",scale*.101);
-
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate(handAngle);
-      ctx.scale(unit,unit);
-      ctx.translate(-3,68);
-      gearShape([[-13,-25],[-26,-42,-27,-62,-13,-62],[-13,-81,13,-89,23,-73],[36,-75,38,-54,30,-44],[25,-28,6,-21,-13,-25]],"#b57b58");
-      if (!frame.released) {
-        const releaseSize = clamp(release.scale*.105,2,13);
-        baseball(3,-68,blend(19,releaseSize/unit,releaseWeight),0);
-        gearShape([[12,-55],[17,-70,20,-76,25,-70],[29,-65,28,-50,23,-44],[14,-44]],"#d2966d");
-      } else {
-        gearShape([[11,-46],[21,-54],[36,-78],[43,-76],[33,-52],[27,-39],[15,-37]],"#ca8d65");
-        gearShape([[-8,-60],[-5,-77],[-7,-97],[1,-99],[9,-80],[7,-64]],"#c38b66");
-        gearShape([[4,-64],[9,-92],[15,-103],[21,-99],[20,-85],[15,-63]],"#c98d66");
-      }
-      ctx.restore();
-    }
-
-    function batGear(frame) {
-      const ctx = context;
-      const scale = Math.min(w*.60,h*.85);
-      const [gx, gy, angle, reach] = samplePose(frame.swing, [
-        [0, .75,1.015,.32,1], [34, .81,.99,.58,1.05], [70, .73,.84,-.40,.94],
-        [100, .56,.74,-1.27,.88], [166, .43,.62,-1.90,.87], [285, .30,.58,-1.17,.85],
-        [407, .25,.94,-.75,.93], [509, .37,1.22,.35,.91], [620, .75,1.015,.32,1],
-      ]);
-      const unit = scale * reach / 175;
-      const impact = frame.swingPoint ? project(frame.swingPoint) : null;
-      const anchor = impact ? smooth(1 - clamp(Math.abs(frame.swing - frame.impact) / 69,0,1)) : 0;
-      const x = anchor ? blend(w*gx,impact.x-Math.sin(angle)*unit*138,anchor) : w*gx;
-      const y = anchor ? blend(h*gy,impact.y+Math.cos(angle)*unit*138,anchor) : h*gy;
-      const left = { x:x-unit*5, y:y+unit*12 };
-      const right = { x:x+unit*13, y:y+unit*22 };
-      const leadElbow = { x:blend(w*.43,left.x,.49),y:blend(h*1.08,left.y,.40) };
-      const rearElbow = { x:blend(w*1.05,right.x,.42),y:blend(h*1.08,right.y,.39) };
-      segment(ctx,{ x:w*.42,y:h*1.12 },leadElbow,"#6b332c",scale*.16);
-      segment(ctx,leadElbow,left,"#b37555",scale*.116);
-      segment(ctx,{ x:w*1.08,y:h*1.07 },rearElbow,"#945147",scale*.17);
-      segment(ctx,rearElbow,right,"#c18663",scale*.118);
-
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate(angle);
-      ctx.scale(unit,unit);
-      const wood = ctx.createLinearGradient(-15,0,15,0);
-      wood.addColorStop(0,"#8a4e27");
-      wood.addColorStop(.41,"#f1bc71");
-      wood.addColorStop(.73,"#d48d47");
-      wood.addColorStop(1,"#7b4329");
-      gearShape([[-8,16],[-7,-22],[-10,-67],[-18,-128],[-20,-151,-16,-162,-3,-163],[13,-165,17,-157,17,-144],[16,-105],[10,-70],[7,-26],[8,16]],wood,"#52321f",1.75);
-      ctx.strokeStyle = "#f6c17d73";
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(-11,-145);
-      ctx.bezierCurveTo(-9,-115,0,-92,-1,-71);
-      ctx.stroke();
-      gearShape([[-8,-32],[7,-32],[7,17],[11,22],[-11,22],[-8,16]],"#342b25");
-      for(let i=0;i<9;i++) {
-        segment(ctx,{x:-7,y:-26+i*4},{x:7,y:-29+i*4},"#625344",1);
-      }
-      gearShape([[-14,5],[-17,-5],[-12,-17],[-4,-22],[11,-19],[16,-14],[12,-5],[9,6],[2,14],[-8,16]],"#eee6cd");
-      gearShape([[-12,7],[-3,-1],[12,-3],[16,3],[15,12],[6,23],[-4,26],[-13,21]],"#ddd6bc");
-      segment(ctx,{x:-11,y:14},{x:2,y:6},"#7c4140",2);
-      segment(ctx,{x:-8,y:19},{x:5,y:12},"#7c4140",2);
-      ctx.restore();
-    }
-
     function draw(frame) {
       resize();
       if (!w || !h) return;
       context.drawImage(court, 0, 0, w, h);
-      if (role === "pitch") {
-        batter(frame);
-      } else {
-        pitcher(frame.pitch);
-      }
+      const pitcher = pitcherPose(frame.pitch);
+      const batter = battingPlayer(frame);
+      const isPitch = role === "pitch";
+      player(isPitch ? batColor : pitchColor,isPitch ? batter : pitcher);
       strikeZone(frame.aim,frame.showAim,frame.live,frame.replay);
-      if (role === "pitch") pitchGear(frame);
-      else batGear(frame);
-      ballAt(frame.ball,frame.trail,frame.replay,frame.ballSpin);
+      player(isPitch ? pitchColor : batColor,isPitch ? pitcher : batter);
+      ballAt(frame.ball ?? (frame.released ? null : pitcher.hand),frame.trail,frame.replay,frame.ballSpin);
     }
 
     return { draw, aimAt };
   }
 
   return { makeView, pitchRelease };
+})();
+
+</script>
+<script>
+"use strict";
+
+window.DiamondLobby = (() => {
+  const labels = { pitch: "투수", bat: "타자" };
+  const roles = Object.keys(labels);
+  const el = id => document.getElementById(id);
+
+  function mount({ start, leave, pairingChanged, action }) {
+    const cards = Object.fromEntries(roles.map(role => {
+      const card = el("role-card").content.firstElementChild.cloneNode(true);
+      card.classList.add(`role-${role}`);
+      card.querySelector(".role-name").textContent = labels[role];
+      card.querySelector(".input-choices").setAttribute("aria-label", `${labels[role]} 조작 방식`);
+      el("role-cards").append(card);
+      return [role, card];
+    }));
+    const choice = { pitch: "keyboard", bat: "keyboard" };
+    const dialog = el("pair-dialog");
+    let mode = "solo";
+    let player = "bat";
+    let room = null;
+    let connected = {};
+    let loading = false;
+    let playing = false;
+    let pairRole = null;
+    let error = "";
+    let commands;
+    let published = "";
+    let revision = 0;
+
+    function publish(states) {
+      if (!room) return;
+      const current = room;
+      const serialized = JSON.stringify(states);
+      if (serialized === published) return;
+      published = serialized;
+      fetch(`./api/rooms/${current.token}/state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ states, revision: ++revision }),
+        signal: AbortSignal.timeout(3500),
+      }).then(response => {
+        if (!response.ok) throw new Error("State publication failed");
+      }).catch(() => {
+        if (room === current && published === serialized) published = "";
+      });
+    }
+
+    function config() {
+      return Object.fromEntries(roles.map(role => [role, mode === "solo" && player !== role ? "bot" : choice[role]]));
+    }
+
+    function renderDialog() {
+      if (!dialog.open) return;
+      const link = room?.links[pairRole];
+      const image = el("pair-image");
+      const state = connected[pairRole] ? "연결됨" : "연결 대기";
+      const message = error || (loading ? "QR 만드는 중" : state);
+      el("pair-title").textContent = `${labels[pairRole]} 휴대폰 연결`;
+      const status = el("pair-state");
+      if (status.textContent !== message) status.textContent = message;
+      image.hidden = !link;
+      el("pair-note").hidden = !link || Boolean(connected[pairRole]);
+      el("pair-link").hidden = !link;
+      el("pair-retry").hidden = !error || loading || Boolean(room);
+      if (link) {
+        if (image.getAttribute("src") !== link.qr) image.src = link.qr;
+        image.alt = `${labels[pairRole]} 휴대폰 연결 QR`;
+        el("pair-link").href = link.url;
+      }
+    }
+
+    function render() {
+      const assignment = config();
+      el("mode-solo").setAttribute("aria-pressed", mode === "solo");
+      el("mode-local").setAttribute("aria-pressed", mode === "local");
+      for (const [role, card] of Object.entries(cards)) {
+        const isFirst = player === role;
+        const bot = assignment[role] === "bot";
+        card.classList.toggle("is-selected", isFirst);
+        card.classList.toggle("is-bot", bot);
+        const select = card.querySelector(".role-select");
+        select.setAttribute("aria-pressed", isFirst);
+        select.setAttribute("aria-label", mode === "solo" ? `${labels[role]} 선택` : `플레이어 1 포지션으로 ${labels[role]} 선택`);
+        card.querySelector(".role-assignment").textContent = bot ? "봇" : mode === "solo" ? "나" : isFirst ? "플레이어 1" : "플레이어 2";
+        card.querySelector(".input-choices").hidden = bot;
+        for (const button of card.querySelectorAll("[data-input]")) {
+          button.setAttribute("aria-pressed", assignment[role] === button.dataset.input);
+        }
+        const status = card.querySelector(".card-connection");
+        status.hidden = assignment[role] !== "phone";
+        const text = connected[role] ? "휴대폰 연결됨" : "휴대폰 연결 대기";
+        if (status.textContent !== text) status.textContent = text;
+      }
+      el("start-game").disabled = roles.some(role => assignment[role] === "phone" && !connected[role]);
+      renderDialog();
+      if (playing) pairingChanged(connected);
+    }
+
+    async function poll(existing) {
+      try {
+        const response = await fetch(`./api/rooms/${existing.token}`, { signal: AbortSignal.timeout(3500) });
+        if (room !== existing) return;
+        if (response.status === 404) {
+          commands?.close();
+          room = null;
+          connected = {};
+          error = "연결이 만료됐습니다. QR을 다시 만드세요.";
+          render();
+          return;
+        }
+        if (!response.ok) throw new Error("Pairing status failed");
+        const status = await response.json();
+        if (room !== existing) return;
+        connected = status.connected;
+        error = "";
+      } catch {
+        if (room !== existing) return;
+        connected = {};
+        error = "연결 서버에 다시 접속하는 중입니다.";
+      }
+      render();
+      setTimeout(() => poll(existing), 1000);
+    }
+
+    async function ensureRoom() {
+      if (room || loading) return;
+      if (!["http:", "https:"].includes(location.protocol)) {
+        error = "휴대폰 연결은 서버에서 실행한 경기 화면에서 사용할 수 있습니다.";
+        render();
+        return;
+      }
+      loading = true;
+      error = "";
+      render();
+      try {
+        const response = await fetch("./api/rooms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ roles }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new Error("Room creation failed");
+        room = await response.json();
+        published = "";
+        commands = new EventSource(`./api/rooms/${room.token}/events`);
+        commands.addEventListener("action", event => {
+          if (playing) action(JSON.parse(event.data));
+        });
+        void poll(room);
+      } catch {
+        error = "연결 서버를 시작한 뒤 다시 시도하세요.";
+      } finally {
+        loading = false;
+        render();
+      }
+    }
+
+    for (const [id, next] of [["mode-solo", "solo"], ["mode-local", "local"]]) {
+      el(id).addEventListener("click", () => {
+        mode = next;
+        render();
+      });
+    }
+    for (const [role, card] of Object.entries(cards)) {
+      card.querySelector(".role-select").addEventListener("click", () => {
+        player = role;
+        render();
+      });
+      for (const button of card.querySelectorAll("[data-input]")) {
+        button.addEventListener("click", () => {
+          choice[role] = button.dataset.input;
+          if (choice[role] === "phone") {
+            pairRole = role;
+            dialog.showModal();
+            void ensureRoom();
+          }
+          render();
+        });
+      }
+    }
+    el("pair-retry").addEventListener("click", ensureRoom);
+    el("start-game").addEventListener("click", () => {
+      playing = true;
+      el("lobby").hidden = true;
+      el("game").hidden = false;
+      start(config(), connected, player);
+      el("setup-open").focus();
+    });
+    el("setup-open").addEventListener("click", () => {
+      playing = false;
+      publish({});
+      leave();
+      el("game").hidden = true;
+      el("lobby").hidden = false;
+      cards[player].querySelector(".role-select").focus();
+    });
+    render();
+    return { publish };
+  }
+
+  return { mount };
 })();
 
 </script>
@@ -846,15 +1205,50 @@ window.DiamondField = (() => {
   const directionButtons = [...el("swing-types").querySelectorAll("button")];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const game = {
-    mode: "local", phase: "ready", pitchType: "fast", aim: { ...zoneCenter }, direction: 0,
+    inputs: null, connected: {}, player: "bat", turn: 0, nextPitchAt: 0, phase: "ready", pitchType: "fast", aim: { ...zoneCenter }, direction: 0,
     pitches: 0, balls: 0, strikes: 0, outs: 0, runs: 0, bases: [false,false,false],
     pitch: null, previous: null, swingAt: null, replay: null,
   };
-  const motion = { active: false, last: 0, gravity: null, samples: 0, health: null };
+  const keyboard = role => game.inputs?.[role] === "keyboard";
+  const bot = role => game.inputs?.[role] === "bot";
+  const phone = role => game.inputs?.[role] === "phone";
+  const playerTag = role => bot(role) ? "BOT" : role === game.player ? "1P" : "2P";
+
+  function publishPhoneState() {
+    if (!game.inputs) return;
+    const turn = game.turn;
+    relay.publish({
+      pitch: phone("pitch") ? {
+        player: playerTag("pitch"), phase: !paused() && game.phase === "ready" ? "ready" : "wait", type: game.pitchType, turn,
+      } : null,
+      bat: phone("bat") ? {
+        player: playerTag("bat"), phase: paused() ? "wait" : game.phase === "flight" && game.swingAt === null ? "swing" : game.phase === "ready" ? "ready" : "wait",
+        cue: !paused() && timingVisible, direction: game.direction, turn,
+      } : null,
+    });
+  }
   let audioContext;
   let sound = false;
   let dirty = true;
   let timingVisible = false;
+  let pausedAt = null;
+  let pausedDuration = 0;
+  let lastFrame;
+
+  const paused = () => pausedAt !== null;
+  const gameTime = (now = performance.now()) => (pausedAt ?? now) - pausedDuration;
+
+  function togglePause() {
+    const now = performance.now();
+    if (paused()) {
+      pausedDuration += now - pausedAt;
+      pausedAt = null;
+    } else {
+      pausedAt = now;
+    }
+    game.turn++;
+    update();
+  }
 
   function message(state, detail) {
     el("match-state").textContent = state;
@@ -868,14 +1262,35 @@ window.DiamondField = (() => {
   }
 
   function update() {
-    el("mode-local").setAttribute("aria-pressed", game.mode === "local");
-    el("mode-solo").setAttribute("aria-pressed", game.mode === "solo");
-    el("pitch-side").textContent = game.mode === "solo" ? "CPU 투수" : "투수";
-    el("pitch-types").hidden = game.mode === "solo";
-    el("pitch-action-label").textContent = game.phase === "over" ? "새 경기" : game.mode === "solo" ? "타격 시작" : "던지기";
-    el("pitch").disabled = ["flight", "replay", "result"].includes(game.phase);
-    el("swing").disabled = game.phase !== "flight" || game.swingAt !== null;
-    el("replay").disabled = !game.previous || ["flight", "result", "replay"].includes(game.phase);
+    const isPaused = paused();
+    const pauseLabel = isPaused ? "계속 (Space)" : "일시정지 (Space)";
+    el("pause").setAttribute("aria-pressed", isPaused);
+    el("pause").setAttribute("aria-label", pauseLabel);
+    el("pause").title = pauseLabel;
+    el("pause-icon").setAttribute("d", isPaused ? "m9 5 10 7-10 7Z" : "M9 5v14m6-14v14");
+    el("pause-overlay").hidden = !isPaused;
+    el("hit-timing").hidden = isPaused || !timingVisible;
+    el("pitch-side").textContent = bot("pitch") ? "봇 투수" : "투수";
+    el("bat-side").textContent = bot("bat") ? "봇 타자" : "타자";
+    el("pitch-canvas").setAttribute("aria-label", keyboard("pitch")
+      ? "투수 뒤쪽 경기 화면. 클릭하거나 WASD를 눌러 조준" : "투수 뒤쪽 경기 화면");
+    el("game").classList.toggle("keyboard-pitch", keyboard("pitch"));
+    for (const role of ["pitch", "bat"]) {
+      el(`${role}-keyboard`).hidden = !keyboard(role);
+      el(`${role}-player`).textContent = playerTag(role);
+      const status = el(`${role}-device`);
+      status.hidden = !phone(role);
+      if (phone(role)) {
+        const connected = Boolean(game.connected[role]);
+        status.dataset.connected = connected;
+        const label = connected ? "Connected" : "Disconnected";
+        if (status.textContent !== label) status.textContent = label;
+      }
+    }
+    el("pitch-action-label").textContent = game.phase === "over" ? "새 경기" : "던지기";
+    el("pitch").disabled = isPaused || ["flight", "replay", "result"].includes(game.phase);
+    el("swing").disabled = isPaused || game.phase !== "flight" || game.swingAt !== null;
+    el("replay").disabled = isPaused || !game.previous || ["flight", "result", "replay"].includes(game.phase);
     el("outs").value = game.outs;
     el("runs").value = game.runs;
     el("pitch-number").textContent = `${game.pitches}구`;
@@ -884,68 +1299,82 @@ window.DiamondField = (() => {
     [...el("bases").children].forEach((base,index) => base.classList.toggle("filled", game.bases[index]));
     const occupied = game.bases.flatMap((base, index) => base ? [`${index + 1}루`] : []);
     el("bases").setAttribute("aria-label", occupied.length ? `주자 ${occupied.join(", ")}` : "주자 없음");
-    const ready = game.phase === "ready";
+    const ready = !isPaused && game.phase === "ready";
     pitchButtons.forEach(button => {
-      button.disabled = !ready || game.mode === "solo";
+      button.disabled = !ready || !keyboard("pitch");
       button.setAttribute("aria-pressed", button.dataset.pitch === game.pitchType);
     });
     directionButtons.forEach(button => {
-      button.disabled = ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null;
+      button.disabled = isPaused || ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null;
       button.setAttribute("aria-pressed", Number(button.dataset.direction) === game.direction);
     });
     const column = game.aim.x < -.33 ? "좌측" : game.aim.x > .33 ? "우측" : "중앙";
     const row = game.aim.y < 1.03 ? "낮게" : game.aim.y > 1.64 ? "높게" : "조준";
-    el("aim-label").textContent = game.mode === "solo" ? "CPU 조준" : `${column} ${row}`;
+    el("aim-label").textContent = bot("pitch") ? "봇 조준" : `${column} ${row}`;
     dirty = true;
+    publishPhoneState();
   }
 
-  function reset(mode = game.mode) {
+  function reset() {
+    pausedAt = null;
+    pausedDuration = 0;
+    lastFrame = null;
+    timingVisible = false;
+    game.turn++;
     Object.assign(game, {
-      mode, phase: "ready", pitchType: "fast", direction: 0, pitches: 0, balls: 0, strikes: 0, outs: 0,
+      nextPitchAt: gameTime() + 1150, phase: "ready", pitchType: "fast", direction: 0, pitches: 0, balls: 0, strikes: 0, outs: 0,
       runs: 0, bases: [false,false,false], aim: { ...zoneCenter }, pitch: null, previous: null, swingAt: null, replay: null,
     });
     el("speed").textContent = "";
     el("distance").textContent = "";
     el("bat-read").textContent = "타격 대기";
-    message("투구 준비", mode === "solo" ? "타격 시작을 누르세요." : "투수 화면을 누르거나 WASD로 조준하세요.");
+    message("투구 준비", bot("pitch") ? "봇이 투구를 준비합니다." : keyboard("pitch") ? "투수 화면을 누르거나 WASD로 조준하세요." : "");
     update();
   }
 
   function setAim(x, y) {
-    if (game.phase !== "ready" || game.mode !== "local") return;
+    if (paused() || game.phase !== "ready") return;
     game.aim = { x: clamp(x, -1.64, 1.64), y: clamp(y, .15, 2.56) };
     update();
   }
 
   function setDirection(value) {
-    if (["over", "replay", "result"].includes(game.phase) || game.swingAt !== null) return;
+    if (paused() || ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null) return;
     game.direction = value;
     el("bat-read").textContent = `${["좌측", "중앙", "우측"][value + 1]} 타격`;
     update();
   }
 
   function startPitch(gesture) {
-    if (game.phase === "over") {
+    if (!paused() && game.phase === "over") {
       reset();
       return;
     }
-    if (game.phase !== "ready") return;
-    const solo = game.mode === "solo";
-    if (solo) {
+    if (paused() || game.phase !== "ready") return;
+    const autoPitch = bot("pitch");
+    if (autoPitch) {
       const kinds = Object.keys(pitchTypes);
       game.pitchType = kinds[Math.floor(Math.random() * kinds.length)];
     }
     const type = pitchTypes[game.pitchType];
     const power = gesture?.power ?? .56;
     const strength = 1 + (power - .56) * .35;
-    const target = solo
+    const target = autoPitch
       ? { x: random(-1.3, 1.3), y: random(.46, 2.2) }
       : { x: clamp(game.aim.x + (gesture?.side ?? 0) * .28, -1.75, 1.75), y: game.aim.y };
-    const now = performance.now(), windup = solo ? random(680, 990) : 660;
+    const now = gameTime(), windup = autoPitch ? random(680, 990) : 660;
     game.pitch = {
       type, target, start: now, release: now + windup, duration: type.time / strength,
       speed: Math.round(type.speed * strength), swing: null, contact: null, contactShown: false, resultAt: null,
     };
+    if (bot("bat")) {
+      const inZone = Math.abs(target.x) <= 1.07 && target.y >= .54 && target.y <= 2.13;
+      const timingError = random(-178, 142);
+      game.pitch.botSwingAt = Math.random() < (inZone ? .89 : .23)
+        ? game.pitch.release + game.pitch.duration - swingImpact + timingError : null;
+      game.direction = Math.floor(random(-1, 2));
+    }
+    game.turn++;
     game.pitches++;
     game.swingAt = null;
     game.phase = "flight";
@@ -995,8 +1424,8 @@ window.DiamondField = (() => {
   }
 
   function trySwing(gesture) {
-    if (game.phase !== "flight" || game.swingAt !== null) return;
-    const now = performance.now();
+    if (paused() || game.phase !== "flight" || game.swingAt !== null) return;
+    const now = gameTime();
     const ball = game.pitch;
     const impactTime = now + swingImpact;
     const error = impactTime - (ball.release + ball.duration);
@@ -1017,7 +1446,7 @@ window.DiamondField = (() => {
       ball.contact = {
         time: impactTime - ball.start, duration: reduced ? 320 : foul ? 630 : 810, origin,
         distance, bases, foul, away: direction, lift: foul ? 4.7 : 5 + quality * 14, precise: margin < 48, motion: Boolean(gesture),
-        end: { x: foul ? (direction || (error < 0 ? -1 : 1)) * 30 : direction * distance * .36, z: foul ? 12 : distance * .63 },
+        end: { x: foul ? -(direction || (error < 0 ? -1 : 1)) * 30 : -direction * distance * .36, z: foul ? 12 : distance * .63 },
       };
     } else {
       el("bat-read").textContent = !stretch ? "타격 범위 밖" : error < 0 ? "빠른 스윙" : "늦은 스윙";
@@ -1105,8 +1534,8 @@ window.DiamondField = (() => {
   }
 
   function startReplay() {
-    if (!game.previous || !["ready", "over"].includes(game.phase)) return;
-    game.replay = { start: performance.now(), resume:game.phase };
+    if (paused() || !game.previous || !["ready", "over"].includes(game.phase)) return;
+    game.replay = { start: gameTime(), resume:game.phase };
     game.phase = "replay";
     message("리플레이","투구 궤적과 홈플레이트 통과 위치를 느린 화면으로 확인하세요.");
     update();
@@ -1147,12 +1576,20 @@ window.DiamondField = (() => {
     };
   }
 
-  function tick(now) {
+  function tick(timestamp) {
     requestAnimationFrame(tick);
+    if (!game.inputs) return;
+    if (paused() && lastFrame) {
+      if (dirty) views.forEach(view => view.draw(lastFrame));
+      dirty = false;
+      return;
+    }
+    const now = gameTime(timestamp);
+    if (game.phase === "ready" && bot("pitch") && (keyboard("bat") || game.connected.bat) && now >= game.nextPitchAt) startPitch();
     let frame = {
       pitch: 0, released: false, swing: swingDuration, swingPoint: null, impact: swingImpact,
       ball: null, ballSpin: 0, trail: [], aim: game.aim,
-      showAim: game.mode === "local" && game.phase === "ready", live: false, replay: false,
+      showAim: keyboard("pitch") && game.phase === "ready", live: false, replay: false,
     };
     let hitWindow = false;
     const animated = ["flight", "result", "replay"].includes(game.phase);
@@ -1160,8 +1597,9 @@ window.DiamondField = (() => {
       const pitch = game.pitch;
       const elapsed = now - pitch.start;
       const windowOffset = now + swingImpact - pitch.release - pitch.duration;
+      if (pitch.botSwingAt != null && now >= pitch.botSwingAt && game.swingAt === null) trySwing();
       frame = frameFor(pitch,elapsed,false);
-      hitWindow = !pitch.contact && game.swingAt === null && windowOffset >= -100 && windowOffset <= 108;
+      hitWindow = !bot("bat") && !pitch.contact && game.swingAt === null && windowOffset >= -100 && windowOffset <= 108;
       frame.live = hitWindow;
       if (pitch.contact && !pitch.contactShown && elapsed >= pitch.contact.time) {
         const shot = pitch.contact;
@@ -1181,6 +1619,7 @@ window.DiamondField = (() => {
       if (now >= pitch.start + pitch.resultAt + 470) {
         game.phase = game.outs >= 3 ? "over" : "ready";
         game.swingAt = null;
+        game.nextPitchAt = now + 1250;
         update();
       }
     } else if (game.phase === "replay") {
@@ -1190,6 +1629,7 @@ window.DiamondField = (() => {
       if (elapsed >= old.resultAt + 380) {
         game.phase = game.replay.resume;
         game.replay = null;
+        game.nextPitchAt = now + 1250;
         message(old.result.title,old.result.detail);
         update();
       }
@@ -1197,9 +1637,11 @@ window.DiamondField = (() => {
     if (hitWindow !== timingVisible) {
       timingVisible = hitWindow;
       el("hit-timing").hidden = !hitWindow;
+      publishPhoneState();
     }
     if (dirty || animated) {
       views.forEach(view => view.draw(frame));
+      lastFrame = frame;
       dirty = false;
     }
   }
@@ -1217,76 +1659,8 @@ window.DiamondField = (() => {
     oscillator.stop(now + duration);
   }
 
-  function measureMotion(event) {
-    if (!motion.active) return;
-    let { x, y, z } = event.acceleration || {};
-    if (![x,y,z].every(Number.isFinite)) {
-      const raw = event.accelerationIncludingGravity;
-      if (!raw || ![raw.x,raw.y,raw.z].every(Number.isFinite)) return;
-      if (!motion.gravity) motion.gravity = { x:raw.x, y:raw.y, z:raw.z };
-      ({ x,y,z } = motion.gravity);
-      motion.gravity = { x:mix(x,raw.x,.13), y:mix(y,raw.y,.13), z:mix(z,raw.z,.13) };
-      x = raw.x - x;
-      y = raw.y - y;
-      z = raw.z - z;
-    }
-    motion.samples++;
-    const now = performance.now();
-    if (now - motion.last < 420) return;
-    const magnitude = Math.hypot(x,y,z);
-    const rotation = event.rotationRate;
-    const rotationSpeed = Math.hypot(rotation?.alpha || 0,rotation?.beta || 0,rotation?.gamma || 0);
-    if (magnitude < 7.8 && rotationSpeed < 190) return;
-    const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
-    const sideways = x * Math.cos(angle) + y * Math.sin(angle);
-    const gesture = { power:clamp(Math.max(magnitude/23, rotationSpeed/560),.32,1), side:clamp(sideways/10,-1,1) };
-    const role = el("motion-role").value;
-    if (game.phase === "ready" && game.mode === "local" && role !== "bat") {
-      motion.last = now;
-      startPitch(gesture);
-    } else if (game.phase === "flight" && game.swingAt === null && role !== "pitch" && now >= game.pitch.release) {
-      motion.last = now;
-      trySwing(gesture);
-    }
-  }
-
-  function stopMotion(messageText) {
-    window.removeEventListener("devicemotion",measureMotion);
-    clearTimeout(motion.health);
-    motion.active = false;
-    el("motion-dot").hidden = true;
-    el("motion-off").hidden = true;
-    el("motion-on").disabled = false;
-    el("motion-status").textContent = messageText;
-  }
-
-  async function startMotion() {
-    const status = el("motion-status");
-    if (!window.isSecureContext || typeof DeviceMotionEvent === "undefined") {
-      status.textContent = "이 브라우저에서 모션 센서를 사용할 수 없습니다. 화면 버튼으로 플레이할 수 있어요.";
-      return;
-    }
-    try {
-      if (typeof DeviceMotionEvent.requestPermission === "function" && await DeviceMotionEvent.requestPermission() !== "granted") {
-        status.textContent = "센서 권한이 필요합니다. 화면 버튼으로도 플레이할 수 있어요.";
-        return;
-      }
-    } catch {
-      status.textContent = "센서에 접근할 수 없습니다. 화면 버튼으로 플레이할 수 있어요.";
-      return;
-    }
-    Object.assign(motion, { active:true, last:0, gravity:null, samples:0 });
-    window.addEventListener("devicemotion",measureMotion);
-    el("motion-on").disabled = true;
-    el("motion-off").hidden = false;
-    el("motion-dot").hidden = false;
-    status.textContent = "센서 켜짐";
-    motion.health = setTimeout(() => {
-      if (motion.samples === 0) stopMotion("센서 신호가 감지되지 않았습니다. 스마트폰 브라우저에서 열거나 화면 버튼으로 플레이하세요.");
-    },3200);
-  }
-
   el("pitch-canvas").addEventListener("pointerdown",event => {
+    if (!keyboard("pitch")) return;
     const target = views[0].aimAt(event.clientX,event.clientY);
     setAim(target.x,target.y);
   });
@@ -1295,15 +1669,15 @@ window.DiamondField = (() => {
     update();
   }));
   directionButtons.forEach(button => button.addEventListener("click", () => setDirection(Number(button.dataset.direction))));
+  el("pause").addEventListener("click", togglePause);
+  el("resume").addEventListener("click", () => {
+    togglePause();
+    el("pause").focus();
+  });
   el("pitch").addEventListener("click", () => startPitch());
   el("swing").addEventListener("click", () => trySwing());
-  el("mode-local").addEventListener("click", () => { if (game.mode !== "local") reset("local"); });
-  el("mode-solo").addEventListener("click", () => { if (game.mode !== "solo") reset("solo"); });
   el("reset").addEventListener("click", () => reset());
   el("replay").addEventListener("click", startReplay);
-  el("motion-open").addEventListener("click", () => el("motion-dialog").showModal());
-  el("motion-on").addEventListener("click", startMotion);
-  el("motion-off").addEventListener("click", () => stopMotion("센서 꺼짐"));
   el("sound").addEventListener("click", async () => {
     if (!audioContext && (window.AudioContext || window.webkitAudioContext)) audioContext = new (window.AudioContext || window.webkitAudioContext)();
     if (!audioContext) return;
@@ -1327,18 +1701,24 @@ window.DiamondField = (() => {
     dirty = true;
   });
   document.addEventListener("keydown", event => {
-    if (el("motion-dialog").open || event.altKey || event.ctrlKey || event.metaKey) return;
-    if ((event.code === "Space" || event.code.startsWith("Arrow")) && event.target.closest("button,a,select") && game.phase !== "flight") return;
+    if (!game.inputs || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (!event.repeat) togglePause();
+      return;
+    }
+    if (paused()) return;
+    if (event.code.startsWith("Arrow") && event.target.closest("button,a,select") && game.phase !== "flight") return;
     const moves = { KeyW:[0,.27], KeyA:[-.27,0], KeyS:[0,-.27], KeyD:[.27,0] };
-    if (moves[event.code]) {
+    if (moves[event.code] && keyboard("pitch")) {
       const [x,y] = moves[event.code];
       setAim(game.aim.x+x,game.aim.y+y);
-    } else if (event.code === "KeyF" && !event.repeat) {
+    } else if (event.code === "KeyF" && !event.repeat && keyboard("pitch")) {
       startPitch();
-    } else if (event.code === "Space" && !event.repeat && game.phase === "flight") {
+    } else if (event.code === "KeyJ" && !event.repeat && game.phase === "flight" && keyboard("bat")) {
       event.preventDefault();
       trySwing();
-    } else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+    } else if (keyboard("bat") && (event.code === "ArrowLeft" || event.code === "ArrowRight")) {
       event.preventDefault();
       setDirection(clamp(game.direction + (event.code === "ArrowLeft" ? -1 : 1),-1,1));
     }
@@ -1349,7 +1729,45 @@ window.DiamondField = (() => {
     observer.observe(el("bat-canvas"));
   }
   window.addEventListener("resize", () => { dirty = true; });
-  reset();
+  const relay = DiamondLobby.mount({
+    start(inputs, connected, player) {
+      game.player = player;
+      game.inputs = inputs;
+      game.connected = connected;
+      timingVisible = false;
+      el("hit-timing").hidden = true;
+      reset();
+    },
+    leave() {
+      game.inputs = null;
+    },
+    pairingChanged(connected) {
+      game.connected = connected;
+      update();
+    },
+    action({ role, type, value, turn }) {
+      if (paused() || !phone(role) || turn !== game.turn) return;
+      if (role === "pitch" && game.phase === "ready") {
+        if (type === "throw") startPitch();
+        if (type === "type") {
+          game.pitchType = value;
+          update();
+        }
+        if (type === "aim") {
+          const steps = { left: [-.27, 0], right: [.27, 0], up: [0, .27], down: [0, -.27] };
+          if (value === "center") setAim(zoneCenter.x, zoneCenter.y);
+          else {
+            const [x, y] = steps[value];
+            setAim(game.aim.x + x, game.aim.y + y);
+          }
+        }
+      }
+      if (role === "bat") {
+        if (type === "swing") trySwing();
+        if (type === "direction" && ["ready", "flight"].includes(game.phase)) setDirection(value);
+      }
+    },
+  });
   requestAnimationFrame(tick);
 })();
 

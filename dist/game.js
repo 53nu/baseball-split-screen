@@ -21,15 +21,50 @@
   const directionButtons = [...el("swing-types").querySelectorAll("button")];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const game = {
-    mode: "local", phase: "ready", pitchType: "fast", aim: { ...zoneCenter }, direction: 0,
+    inputs: null, connected: {}, player: "bat", turn: 0, nextPitchAt: 0, phase: "ready", pitchType: "fast", aim: { ...zoneCenter }, direction: 0,
     pitches: 0, balls: 0, strikes: 0, outs: 0, runs: 0, bases: [false,false,false],
     pitch: null, previous: null, swingAt: null, replay: null,
   };
-  const motion = { active: false, last: 0, gravity: null, samples: 0, health: null };
+  const keyboard = role => game.inputs?.[role] === "keyboard";
+  const bot = role => game.inputs?.[role] === "bot";
+  const phone = role => game.inputs?.[role] === "phone";
+  const playerTag = role => bot(role) ? "BOT" : role === game.player ? "1P" : "2P";
+
+  function publishPhoneState() {
+    if (!game.inputs) return;
+    const turn = game.turn;
+    relay.publish({
+      pitch: phone("pitch") ? {
+        player: playerTag("pitch"), phase: !paused() && game.phase === "ready" ? "ready" : "wait", type: game.pitchType, turn,
+      } : null,
+      bat: phone("bat") ? {
+        player: playerTag("bat"), phase: paused() ? "wait" : game.phase === "flight" && game.swingAt === null ? "swing" : game.phase === "ready" ? "ready" : "wait",
+        cue: !paused() && timingVisible, direction: game.direction, turn,
+      } : null,
+    });
+  }
   let audioContext;
   let sound = false;
   let dirty = true;
   let timingVisible = false;
+  let pausedAt = null;
+  let pausedDuration = 0;
+  let lastFrame;
+
+  const paused = () => pausedAt !== null;
+  const gameTime = (now = performance.now()) => (pausedAt ?? now) - pausedDuration;
+
+  function togglePause() {
+    const now = performance.now();
+    if (paused()) {
+      pausedDuration += now - pausedAt;
+      pausedAt = null;
+    } else {
+      pausedAt = now;
+    }
+    game.turn++;
+    update();
+  }
 
   function message(state, detail) {
     el("match-state").textContent = state;
@@ -43,14 +78,35 @@
   }
 
   function update() {
-    el("mode-local").setAttribute("aria-pressed", game.mode === "local");
-    el("mode-solo").setAttribute("aria-pressed", game.mode === "solo");
-    el("pitch-side").textContent = game.mode === "solo" ? "CPU 투수" : "투수";
-    el("pitch-types").hidden = game.mode === "solo";
-    el("pitch-action-label").textContent = game.phase === "over" ? "새 경기" : game.mode === "solo" ? "타격 시작" : "던지기";
-    el("pitch").disabled = ["flight", "replay", "result"].includes(game.phase);
-    el("swing").disabled = game.phase !== "flight" || game.swingAt !== null;
-    el("replay").disabled = !game.previous || ["flight", "result", "replay"].includes(game.phase);
+    const isPaused = paused();
+    const pauseLabel = isPaused ? "계속 (Space)" : "일시정지 (Space)";
+    el("pause").setAttribute("aria-pressed", isPaused);
+    el("pause").setAttribute("aria-label", pauseLabel);
+    el("pause").title = pauseLabel;
+    el("pause-icon").setAttribute("d", isPaused ? "m9 5 10 7-10 7Z" : "M9 5v14m6-14v14");
+    el("pause-overlay").hidden = !isPaused;
+    el("hit-timing").hidden = isPaused || !timingVisible;
+    el("pitch-side").textContent = bot("pitch") ? "봇 투수" : "투수";
+    el("bat-side").textContent = bot("bat") ? "봇 타자" : "타자";
+    el("pitch-canvas").setAttribute("aria-label", keyboard("pitch")
+      ? "투수 뒤쪽 경기 화면. 클릭하거나 WASD를 눌러 조준" : "투수 뒤쪽 경기 화면");
+    el("game").classList.toggle("keyboard-pitch", keyboard("pitch"));
+    for (const role of ["pitch", "bat"]) {
+      el(`${role}-keyboard`).hidden = !keyboard(role);
+      el(`${role}-player`).textContent = playerTag(role);
+      const status = el(`${role}-device`);
+      status.hidden = !phone(role);
+      if (phone(role)) {
+        const connected = Boolean(game.connected[role]);
+        status.dataset.connected = connected;
+        const label = connected ? "Connected" : "Disconnected";
+        if (status.textContent !== label) status.textContent = label;
+      }
+    }
+    el("pitch-action-label").textContent = game.phase === "over" ? "새 경기" : "던지기";
+    el("pitch").disabled = isPaused || ["flight", "replay", "result"].includes(game.phase);
+    el("swing").disabled = isPaused || game.phase !== "flight" || game.swingAt !== null;
+    el("replay").disabled = isPaused || !game.previous || ["flight", "result", "replay"].includes(game.phase);
     el("outs").value = game.outs;
     el("runs").value = game.runs;
     el("pitch-number").textContent = `${game.pitches}구`;
@@ -59,68 +115,82 @@
     [...el("bases").children].forEach((base,index) => base.classList.toggle("filled", game.bases[index]));
     const occupied = game.bases.flatMap((base, index) => base ? [`${index + 1}루`] : []);
     el("bases").setAttribute("aria-label", occupied.length ? `주자 ${occupied.join(", ")}` : "주자 없음");
-    const ready = game.phase === "ready";
+    const ready = !isPaused && game.phase === "ready";
     pitchButtons.forEach(button => {
-      button.disabled = !ready || game.mode === "solo";
+      button.disabled = !ready || !keyboard("pitch");
       button.setAttribute("aria-pressed", button.dataset.pitch === game.pitchType);
     });
     directionButtons.forEach(button => {
-      button.disabled = ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null;
+      button.disabled = isPaused || ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null;
       button.setAttribute("aria-pressed", Number(button.dataset.direction) === game.direction);
     });
     const column = game.aim.x < -.33 ? "좌측" : game.aim.x > .33 ? "우측" : "중앙";
     const row = game.aim.y < 1.03 ? "낮게" : game.aim.y > 1.64 ? "높게" : "조준";
-    el("aim-label").textContent = game.mode === "solo" ? "CPU 조준" : `${column} ${row}`;
+    el("aim-label").textContent = bot("pitch") ? "봇 조준" : `${column} ${row}`;
     dirty = true;
+    publishPhoneState();
   }
 
-  function reset(mode = game.mode) {
+  function reset() {
+    pausedAt = null;
+    pausedDuration = 0;
+    lastFrame = null;
+    timingVisible = false;
+    game.turn++;
     Object.assign(game, {
-      mode, phase: "ready", pitchType: "fast", direction: 0, pitches: 0, balls: 0, strikes: 0, outs: 0,
+      nextPitchAt: gameTime() + 1150, phase: "ready", pitchType: "fast", direction: 0, pitches: 0, balls: 0, strikes: 0, outs: 0,
       runs: 0, bases: [false,false,false], aim: { ...zoneCenter }, pitch: null, previous: null, swingAt: null, replay: null,
     });
     el("speed").textContent = "";
     el("distance").textContent = "";
     el("bat-read").textContent = "타격 대기";
-    message("투구 준비", mode === "solo" ? "타격 시작을 누르세요." : "투수 화면을 누르거나 WASD로 조준하세요.");
+    message("투구 준비", bot("pitch") ? "봇이 투구를 준비합니다." : keyboard("pitch") ? "투수 화면을 누르거나 WASD로 조준하세요." : "");
     update();
   }
 
   function setAim(x, y) {
-    if (game.phase !== "ready" || game.mode !== "local") return;
+    if (paused() || game.phase !== "ready") return;
     game.aim = { x: clamp(x, -1.64, 1.64), y: clamp(y, .15, 2.56) };
     update();
   }
 
   function setDirection(value) {
-    if (["over", "replay", "result"].includes(game.phase) || game.swingAt !== null) return;
+    if (paused() || ["over", "replay", "result"].includes(game.phase) || game.swingAt !== null) return;
     game.direction = value;
     el("bat-read").textContent = `${["좌측", "중앙", "우측"][value + 1]} 타격`;
     update();
   }
 
   function startPitch(gesture) {
-    if (game.phase === "over") {
+    if (!paused() && game.phase === "over") {
       reset();
       return;
     }
-    if (game.phase !== "ready") return;
-    const solo = game.mode === "solo";
-    if (solo) {
+    if (paused() || game.phase !== "ready") return;
+    const autoPitch = bot("pitch");
+    if (autoPitch) {
       const kinds = Object.keys(pitchTypes);
       game.pitchType = kinds[Math.floor(Math.random() * kinds.length)];
     }
     const type = pitchTypes[game.pitchType];
     const power = gesture?.power ?? .56;
     const strength = 1 + (power - .56) * .35;
-    const target = solo
+    const target = autoPitch
       ? { x: random(-1.3, 1.3), y: random(.46, 2.2) }
       : { x: clamp(game.aim.x + (gesture?.side ?? 0) * .28, -1.75, 1.75), y: game.aim.y };
-    const now = performance.now(), windup = solo ? random(680, 990) : 660;
+    const now = gameTime(), windup = autoPitch ? random(680, 990) : 660;
     game.pitch = {
       type, target, start: now, release: now + windup, duration: type.time / strength,
       speed: Math.round(type.speed * strength), swing: null, contact: null, contactShown: false, resultAt: null,
     };
+    if (bot("bat")) {
+      const inZone = Math.abs(target.x) <= 1.07 && target.y >= .54 && target.y <= 2.13;
+      const timingError = random(-178, 142);
+      game.pitch.botSwingAt = Math.random() < (inZone ? .89 : .23)
+        ? game.pitch.release + game.pitch.duration - swingImpact + timingError : null;
+      game.direction = Math.floor(random(-1, 2));
+    }
+    game.turn++;
     game.pitches++;
     game.swingAt = null;
     game.phase = "flight";
@@ -170,8 +240,8 @@
   }
 
   function trySwing(gesture) {
-    if (game.phase !== "flight" || game.swingAt !== null) return;
-    const now = performance.now();
+    if (paused() || game.phase !== "flight" || game.swingAt !== null) return;
+    const now = gameTime();
     const ball = game.pitch;
     const impactTime = now + swingImpact;
     const error = impactTime - (ball.release + ball.duration);
@@ -192,7 +262,7 @@
       ball.contact = {
         time: impactTime - ball.start, duration: reduced ? 320 : foul ? 630 : 810, origin,
         distance, bases, foul, away: direction, lift: foul ? 4.7 : 5 + quality * 14, precise: margin < 48, motion: Boolean(gesture),
-        end: { x: foul ? (direction || (error < 0 ? -1 : 1)) * 30 : direction * distance * .36, z: foul ? 12 : distance * .63 },
+        end: { x: foul ? -(direction || (error < 0 ? -1 : 1)) * 30 : -direction * distance * .36, z: foul ? 12 : distance * .63 },
       };
     } else {
       el("bat-read").textContent = !stretch ? "타격 범위 밖" : error < 0 ? "빠른 스윙" : "늦은 스윙";
@@ -280,8 +350,8 @@
   }
 
   function startReplay() {
-    if (!game.previous || !["ready", "over"].includes(game.phase)) return;
-    game.replay = { start: performance.now(), resume:game.phase };
+    if (paused() || !game.previous || !["ready", "over"].includes(game.phase)) return;
+    game.replay = { start: gameTime(), resume:game.phase };
     game.phase = "replay";
     message("리플레이","투구 궤적과 홈플레이트 통과 위치를 느린 화면으로 확인하세요.");
     update();
@@ -322,12 +392,20 @@
     };
   }
 
-  function tick(now) {
+  function tick(timestamp) {
     requestAnimationFrame(tick);
+    if (!game.inputs) return;
+    if (paused() && lastFrame) {
+      if (dirty) views.forEach(view => view.draw(lastFrame));
+      dirty = false;
+      return;
+    }
+    const now = gameTime(timestamp);
+    if (game.phase === "ready" && bot("pitch") && (keyboard("bat") || game.connected.bat) && now >= game.nextPitchAt) startPitch();
     let frame = {
       pitch: 0, released: false, swing: swingDuration, swingPoint: null, impact: swingImpact,
       ball: null, ballSpin: 0, trail: [], aim: game.aim,
-      showAim: game.mode === "local" && game.phase === "ready", live: false, replay: false,
+      showAim: keyboard("pitch") && game.phase === "ready", live: false, replay: false,
     };
     let hitWindow = false;
     const animated = ["flight", "result", "replay"].includes(game.phase);
@@ -335,8 +413,9 @@
       const pitch = game.pitch;
       const elapsed = now - pitch.start;
       const windowOffset = now + swingImpact - pitch.release - pitch.duration;
+      if (pitch.botSwingAt != null && now >= pitch.botSwingAt && game.swingAt === null) trySwing();
       frame = frameFor(pitch,elapsed,false);
-      hitWindow = !pitch.contact && game.swingAt === null && windowOffset >= -100 && windowOffset <= 108;
+      hitWindow = !bot("bat") && !pitch.contact && game.swingAt === null && windowOffset >= -100 && windowOffset <= 108;
       frame.live = hitWindow;
       if (pitch.contact && !pitch.contactShown && elapsed >= pitch.contact.time) {
         const shot = pitch.contact;
@@ -356,6 +435,7 @@
       if (now >= pitch.start + pitch.resultAt + 470) {
         game.phase = game.outs >= 3 ? "over" : "ready";
         game.swingAt = null;
+        game.nextPitchAt = now + 1250;
         update();
       }
     } else if (game.phase === "replay") {
@@ -365,6 +445,7 @@
       if (elapsed >= old.resultAt + 380) {
         game.phase = game.replay.resume;
         game.replay = null;
+        game.nextPitchAt = now + 1250;
         message(old.result.title,old.result.detail);
         update();
       }
@@ -372,9 +453,11 @@
     if (hitWindow !== timingVisible) {
       timingVisible = hitWindow;
       el("hit-timing").hidden = !hitWindow;
+      publishPhoneState();
     }
     if (dirty || animated) {
       views.forEach(view => view.draw(frame));
+      lastFrame = frame;
       dirty = false;
     }
   }
@@ -392,76 +475,8 @@
     oscillator.stop(now + duration);
   }
 
-  function measureMotion(event) {
-    if (!motion.active) return;
-    let { x, y, z } = event.acceleration || {};
-    if (![x,y,z].every(Number.isFinite)) {
-      const raw = event.accelerationIncludingGravity;
-      if (!raw || ![raw.x,raw.y,raw.z].every(Number.isFinite)) return;
-      if (!motion.gravity) motion.gravity = { x:raw.x, y:raw.y, z:raw.z };
-      ({ x,y,z } = motion.gravity);
-      motion.gravity = { x:mix(x,raw.x,.13), y:mix(y,raw.y,.13), z:mix(z,raw.z,.13) };
-      x = raw.x - x;
-      y = raw.y - y;
-      z = raw.z - z;
-    }
-    motion.samples++;
-    const now = performance.now();
-    if (now - motion.last < 420) return;
-    const magnitude = Math.hypot(x,y,z);
-    const rotation = event.rotationRate;
-    const rotationSpeed = Math.hypot(rotation?.alpha || 0,rotation?.beta || 0,rotation?.gamma || 0);
-    if (magnitude < 7.8 && rotationSpeed < 190) return;
-    const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
-    const sideways = x * Math.cos(angle) + y * Math.sin(angle);
-    const gesture = { power:clamp(Math.max(magnitude/23, rotationSpeed/560),.32,1), side:clamp(sideways/10,-1,1) };
-    const role = el("motion-role").value;
-    if (game.phase === "ready" && game.mode === "local" && role !== "bat") {
-      motion.last = now;
-      startPitch(gesture);
-    } else if (game.phase === "flight" && game.swingAt === null && role !== "pitch" && now >= game.pitch.release) {
-      motion.last = now;
-      trySwing(gesture);
-    }
-  }
-
-  function stopMotion(messageText) {
-    window.removeEventListener("devicemotion",measureMotion);
-    clearTimeout(motion.health);
-    motion.active = false;
-    el("motion-dot").hidden = true;
-    el("motion-off").hidden = true;
-    el("motion-on").disabled = false;
-    el("motion-status").textContent = messageText;
-  }
-
-  async function startMotion() {
-    const status = el("motion-status");
-    if (!window.isSecureContext || typeof DeviceMotionEvent === "undefined") {
-      status.textContent = "이 브라우저에서 모션 센서를 사용할 수 없습니다. 화면 버튼으로 플레이할 수 있어요.";
-      return;
-    }
-    try {
-      if (typeof DeviceMotionEvent.requestPermission === "function" && await DeviceMotionEvent.requestPermission() !== "granted") {
-        status.textContent = "센서 권한이 필요합니다. 화면 버튼으로도 플레이할 수 있어요.";
-        return;
-      }
-    } catch {
-      status.textContent = "센서에 접근할 수 없습니다. 화면 버튼으로 플레이할 수 있어요.";
-      return;
-    }
-    Object.assign(motion, { active:true, last:0, gravity:null, samples:0 });
-    window.addEventListener("devicemotion",measureMotion);
-    el("motion-on").disabled = true;
-    el("motion-off").hidden = false;
-    el("motion-dot").hidden = false;
-    status.textContent = "센서 켜짐";
-    motion.health = setTimeout(() => {
-      if (motion.samples === 0) stopMotion("센서 신호가 감지되지 않았습니다. 스마트폰 브라우저에서 열거나 화면 버튼으로 플레이하세요.");
-    },3200);
-  }
-
   el("pitch-canvas").addEventListener("pointerdown",event => {
+    if (!keyboard("pitch")) return;
     const target = views[0].aimAt(event.clientX,event.clientY);
     setAim(target.x,target.y);
   });
@@ -470,15 +485,15 @@
     update();
   }));
   directionButtons.forEach(button => button.addEventListener("click", () => setDirection(Number(button.dataset.direction))));
+  el("pause").addEventListener("click", togglePause);
+  el("resume").addEventListener("click", () => {
+    togglePause();
+    el("pause").focus();
+  });
   el("pitch").addEventListener("click", () => startPitch());
   el("swing").addEventListener("click", () => trySwing());
-  el("mode-local").addEventListener("click", () => { if (game.mode !== "local") reset("local"); });
-  el("mode-solo").addEventListener("click", () => { if (game.mode !== "solo") reset("solo"); });
   el("reset").addEventListener("click", () => reset());
   el("replay").addEventListener("click", startReplay);
-  el("motion-open").addEventListener("click", () => el("motion-dialog").showModal());
-  el("motion-on").addEventListener("click", startMotion);
-  el("motion-off").addEventListener("click", () => stopMotion("센서 꺼짐"));
   el("sound").addEventListener("click", async () => {
     if (!audioContext && (window.AudioContext || window.webkitAudioContext)) audioContext = new (window.AudioContext || window.webkitAudioContext)();
     if (!audioContext) return;
@@ -502,18 +517,24 @@
     dirty = true;
   });
   document.addEventListener("keydown", event => {
-    if (el("motion-dialog").open || event.altKey || event.ctrlKey || event.metaKey) return;
-    if ((event.code === "Space" || event.code.startsWith("Arrow")) && event.target.closest("button,a,select") && game.phase !== "flight") return;
+    if (!game.inputs || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (!event.repeat) togglePause();
+      return;
+    }
+    if (paused()) return;
+    if (event.code.startsWith("Arrow") && event.target.closest("button,a,select") && game.phase !== "flight") return;
     const moves = { KeyW:[0,.27], KeyA:[-.27,0], KeyS:[0,-.27], KeyD:[.27,0] };
-    if (moves[event.code]) {
+    if (moves[event.code] && keyboard("pitch")) {
       const [x,y] = moves[event.code];
       setAim(game.aim.x+x,game.aim.y+y);
-    } else if (event.code === "KeyF" && !event.repeat) {
+    } else if (event.code === "KeyF" && !event.repeat && keyboard("pitch")) {
       startPitch();
-    } else if (event.code === "Space" && !event.repeat && game.phase === "flight") {
+    } else if (event.code === "KeyJ" && !event.repeat && game.phase === "flight" && keyboard("bat")) {
       event.preventDefault();
       trySwing();
-    } else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+    } else if (keyboard("bat") && (event.code === "ArrowLeft" || event.code === "ArrowRight")) {
       event.preventDefault();
       setDirection(clamp(game.direction + (event.code === "ArrowLeft" ? -1 : 1),-1,1));
     }
@@ -524,6 +545,44 @@
     observer.observe(el("bat-canvas"));
   }
   window.addEventListener("resize", () => { dirty = true; });
-  reset();
+  const relay = DiamondLobby.mount({
+    start(inputs, connected, player) {
+      game.player = player;
+      game.inputs = inputs;
+      game.connected = connected;
+      timingVisible = false;
+      el("hit-timing").hidden = true;
+      reset();
+    },
+    leave() {
+      game.inputs = null;
+    },
+    pairingChanged(connected) {
+      game.connected = connected;
+      update();
+    },
+    action({ role, type, value, turn }) {
+      if (paused() || !phone(role) || turn !== game.turn) return;
+      if (role === "pitch" && game.phase === "ready") {
+        if (type === "throw") startPitch();
+        if (type === "type") {
+          game.pitchType = value;
+          update();
+        }
+        if (type === "aim") {
+          const steps = { left: [-.27, 0], right: [.27, 0], up: [0, .27], down: [0, -.27] };
+          if (value === "center") setAim(zoneCenter.x, zoneCenter.y);
+          else {
+            const [x, y] = steps[value];
+            setAim(game.aim.x + x, game.aim.y + y);
+          }
+        }
+      }
+      if (role === "bat") {
+        if (type === "swing") trySwing();
+        if (type === "direction" && ["ready", "flight"].includes(game.phase)) setDirection(value);
+      }
+    },
+  });
   requestAnimationFrame(tick);
 })();

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#172822">
+<title>휴대폰 연결</title>
+<link rel="stylesheet" href="../style.css">
+<script defer src="../phone.js"></script>
+</head>
+<body>
+<main class="phone-screen">
+  <header class="phone-heading">
+    <h1 id="phone-role">휴대폰 연결</h1>
+    <span id="phone-player" class="player-tag" hidden></span>
+  </header>
+  <p id="phone-status" role="status">QR 확인 중</p>
+  <div id="phone-controls" hidden>
+    <section id="phone-pitch" class="phone-pitch" aria-label="투구" hidden>
+      <div class="choices" role="group" aria-label="구종">
+        <button type="button" data-command="type" data-value="fast" aria-pressed="false">직구</button>
+        <button type="button" data-command="type" data-value="curve" aria-pressed="false">커브</button>
+        <button type="button" data-command="type" data-value="change" aria-pressed="false">체인지업</button>
+      </div>
+      <div class="aim-buttons" role="group" aria-label="조준">
+        <button type="button" data-command="aim" data-value="up" aria-label="위로 조준">↑</button>
+        <button type="button" data-command="aim" data-value="left" aria-label="왼쪽으로 조준">←</button>
+        <button type="button" data-command="aim" data-value="center" aria-label="가운데 조준">●</button>
+        <button type="button" data-command="aim" data-value="right" aria-label="오른쪽으로 조준">→</button>
+        <button type="button" data-command="aim" data-value="down" aria-label="아래로 조준">↓</button>
+      </div>
+      <button class="action phone-primary" type="button" data-command="throw">던지기</button>
+    </section>
+    <section id="phone-bat" class="phone-bat" aria-label="타격" hidden>
+      <div class="choices" role="group" aria-label="타구 방향">
+        <button type="button" data-command="direction" data-value="-1" aria-pressed="false">좌</button>
+        <button type="button" data-command="direction" data-value="0" aria-pressed="false">중</button>
+        <button type="button" data-command="direction" data-value="1" aria-pressed="false">우</button>
+      </div>
+      <button id="phone-swing" class="action phone-primary" type="button" data-command="swing">스윙</button>
+    </section>
+    <p id="phone-game-status" role="status"></p>
+  </div>
+  <button id="phone-link" class="utility" type="button" hidden>연결</button>
+</main>
+</body>
+</html>
