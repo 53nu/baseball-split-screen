@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#172822">
+<meta name="description" content="투수와 타자의 가까운 3인칭 시점으로 플레이하는 2인 야구 데모">
+<meta name="phone-game" content="https://diamond-duel-demo.wj000.chatgpt.site/">
+<title>야구 데모</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./field.js"></script>
+<script defer src="./lobby.js"></script>
+<script defer src="./game.js"></script>
+</head>
+<body>
+<main class="shell">
+  <section id="lobby" class="lobby" aria-label="플레이 설정">
+    <h1>포지션 선택</h1>
+    <div id="role-cards" class="role-cards"></div>
+    <div class="lobby-actions">
+      <div class="mode" role="group" aria-label="인원">
+        <button id="mode-solo" type="button" aria-pressed="true">1인</button>
+        <button id="mode-local" type="button" aria-pressed="false">2인</button>
+      </div>
+      <button id="start-game" class="action" type="button">경기 시작</button>
+    </div>
+  </section>
+  <div id="game" hidden>
+  <header class="masthead">
+    <div class="field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" transform="rotate(45 12 12)"/><path d="m9 13 3 2 3-2v-4H9Z"/></svg></div>
+    <div class="top-actions">
+      <button id="setup-open" class="utility" type="button">플레이 설정</button>
+      <button id="pause" class="utility icon" type="button" aria-label="일시정지 (Space)" title="일시정지 (Space)" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path id="pause-icon" d="M9 5v14m6-14v14"/></svg></button>
+      <button id="sound" class="utility icon" type="button" aria-label="소리 켜기" title="소리 켜기" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path id="sound-waves" d="m16 9 5 6m0-6-5 6"/></svg></button>
+      <button id="fullscreen" class="utility icon fullscreen" type="button" aria-label="전체 화면" title="전체 화면"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg></button>
+    </div>
+  </header>
+
+  <section class="board" aria-label="경기 기록">
+    <div class="board-side"><span>아웃</span><output id="outs">0</output></div>
+    <div class="count">
+      <div><span aria-hidden="true">B</span><span class="dots" id="balls" aria-label="볼 0"><i></i><i></i><i></i><i></i></span></div>
+      <div><span aria-hidden="true">S</span><span class="dots" id="strikes" aria-label="스트라이크 0"><i></i><i></i><i></i></span></div>
+      <div class="bases-wrap"><span class="bases" id="bases" aria-label="주자 없음"><i></i><i></i><i></i></span></div>
+    </div>
+    <div class="board-side"><span>득점</span><output id="runs">0</output></div>
+  </section>
+
+  <section class="arena" aria-label="투수와 타자의 3인칭 경기 화면">
+    <div class="position position-pitch">
+      <div class="view view-pitch">
+        <canvas id="pitch-canvas" aria-label="투수 뒤쪽 경기 화면. 클릭하거나 WASD를 눌러 조준"></canvas>
+        <div class="view-top"><span class="view-tag" id="pitch-side">투수</span><span class="readout" id="speed"></span></div>
+        <span class="sr-only" id="aim-label">중앙 조준</span>
+      </div>
+      <div class="position-tools">
+        <span class="player-tag" id="pitch-player"></span>
+        <div class="control" id="pitch-keyboard" hidden>
+          <div class="control-body">
+            <div id="pitch-types" class="choices" role="group" aria-label="구종">
+              <button type="button" data-pitch="fast" aria-pressed="true">직구</button>
+              <button type="button" data-pitch="curve" aria-pressed="false">커브</button>
+              <button type="button" data-pitch="change" aria-pressed="false">체인지업</button>
+            </div>
+            <button id="pitch" class="action" type="button"><span id="pitch-action-label">던지기</span><kbd>F</kbd></button>
+          </div>
+        </div>
+        <p class="position-status" id="pitch-device" role="status" hidden></p>
+      </div>
+    </div>
+    <div class="position position-bat">
+      <div class="view view-bat">
+        <canvas id="bat-canvas" aria-label="타자 어깨 너머 경기 화면"></canvas>
+        <div class="view-top"><span class="view-tag" id="bat-side">타자</span><span class="readout" id="distance"></span></div>
+        <span class="sr-only" id="bat-read">타격 대기</span>
+        <div id="hit-timing" class="hit-timing" hidden aria-hidden="true">hit!</div>
+      </div>
+      <div class="position-tools">
+        <span class="player-tag" id="bat-player"></span>
+        <div class="control" id="bat-keyboard" hidden>
+          <div class="control-body">
+            <div id="swing-types" class="choices" role="group" aria-label="타구 방향">
+              <button type="button" data-direction="-1" aria-label="왼쪽 타격" aria-pressed="false">좌</button>
+              <button type="button" data-direction="0" aria-label="중앙 타격" aria-pressed="true">중</button>
+              <button type="button" data-direction="1" aria-label="오른쪽 타격" aria-pressed="false">우</button>
+            </div>
+            <button id="swing" class="action" type="button" disabled>스윙 <kbd>J</kbd></button>
+          </div>
+        </div>
+        <p class="position-status" id="bat-device" role="status" hidden></p>
+      </div>
+    </div>
+    <div id="pause-overlay" class="pause-overlay" hidden>
+      <button id="resume" class="action" type="button">계속 <kbd>Space</kbd></button>
+    </div>
+  </section>
+
+  <div class="game-bar">
+  <div class="matchline">
+    <span id="pitch-number">0구</span>
+    <p id="match-state" aria-describedby="announcement" role="status" aria-live="polite">투구 준비</p>
+    <span id="announcement" class="sr-only"></span>
+    <div class="tools-row">
+      <button id="replay" class="text-button" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6"/></svg><span>리플레이</span></button>
+      <button id="reset" class="text-button" type="button" aria-label="경기 다시 시작" title="경기 다시 시작"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg></button>
+    </div>
+  </div>
+  </div>
+  </div>
+</main>
+
+<dialog id="pair-dialog" class="pair-dialog" aria-labelledby="pair-title" aria-describedby="pair-note">
+  <div class="dialog-inner">
+    <form method="dialog" class="dialog-top">
+      <h2 id="pair-title">휴대폰 연결</h2>
+      <button class="utility icon" type="submit" aria-label="닫기" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </form>
+    <img id="pair-image" width="224" height="224" alt="" hidden>
+    <p id="pair-state" class="pair-state" role="status"></p>
+    <p id="pair-note" hidden>컴퓨터와 휴대폰을 같은 Wi-Fi에 연결하고 QR을 스캔하세요.</p>
+    <a id="pair-link" class="pair-link" hidden>연결 링크 열기</a>
+    <button id="pair-retry" class="utility" type="button" hidden>다시 시도</button>
+  </div>
+</dialog>
+
+<template id="role-card">
+  <article class="role-card">
+    <h2 class="role-heading">
+      <button class="role-select" type="button" aria-pressed="false">
+        <svg class="pitch-icon" aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="M11 13a16 16 0 0 1 0 22m26-22a16 16 0 0 0 0 22M13 17l5-2m-3 7 5-1m-5 6 5 1m-7 3 5 2m17-16-5-2m3 7-5-1m5 6-5 1m7 3-5 2"/></svg>
+        <svg class="bat-icon" aria-hidden="true" viewBox="0 0 48 48"><path d="m9 38 3 3 4-4-1-2 22-20c4-4 3-7 1-9s-5-3-9 1L11 33 9 34Z"/><path d="m13 30 5 5m-1-9 5 5"/><circle cx="33" cy="34" r="5"/></svg>
+        <span class="role-name"></span>
+        <span class="role-assignment"></span>
+      </button>
+    </h2>
+    <div class="input-choices" role="group">
+      <button type="button" data-input="keyboard" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h1m4 0h1m4 0h1M6 13h1m4 0h1m4 0h1m-8 3h6"/></svg>
+        키보드 조작
+      </button>
+      <button type="button" data-input="phone" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2M3 8v8m18-8v8"/></svg>
+        휴대폰 조작
+      </button>
+    </div>
+    <p class="card-connection" role="status" hidden></p>
+  </article>
+</template>
+</body>
+</html>

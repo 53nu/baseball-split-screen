@@ -1,0 +1,205 @@
+:root {
+  color-scheme: dark;
+  --bg: #172822;
+  --bar: #21382e;
+  --rule: #4e6658;
+  --text: #f1e8d8;
+  --muted: #bfcbc0;
+  --pitch: #9cc2a6;
+  --bat: #e3a491;
+  --corner: 8px;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; min-width: 300px; background: var(--bg); color: var(--text) }
+button, select { font: inherit }
+button { cursor: pointer; color: inherit; -webkit-tap-highlight-color: transparent }
+button:disabled { cursor: default }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--text); outline-offset: 3px }
+svg { display: block; width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; fill: none }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.shell { width: min(1680px, 100%); margin-inline: auto; padding-inline: clamp(12px, 2.5vw, 40px) }
+.masthead { min-height: 63px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule) }
+.field-icon { display: grid; place-items: center; width: 38px; height: 38px; background: var(--bar); border: 1px solid var(--rule); color: var(--pitch) }
+.field-icon svg { width: 21px; height: 21px }
+.field-icon, .arena, .utility, .mode, .mode button, .board, .game-bar, .choices, .choices button, .action, .text-button, dialog { border-radius: var(--corner) }
+.top-actions, .utility, .mode, .count, .count > div, .choices, .tools-row { display: flex; align-items: center }
+.top-actions { justify-content: flex-end; gap: 5px }
+.utility, .text-button { border: 1px solid transparent; background: transparent; min-height: 38px; padding: 0 8px; gap: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: .87rem; font-weight: 720; white-space: nowrap }
+.utility:hover, .text-button:not(:disabled):hover { border-color: var(--rule); background: var(--bar) }
+.utility.icon { width: 38px; padding: 0 }
+.utility[aria-pressed="true"] { color: var(--pitch) }
+#motion-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pitch) }
+.mode { border: 1px solid var(--rule); padding: 2px; gap: 2px }
+.mode button { border: 0; min-height: 34px; padding: 4px 13px; font-weight: 760; font-size: .88rem; color: var(--muted); background: transparent; white-space: nowrap }
+.mode button[aria-pressed="true"] { background: var(--text); color: var(--bg) }
+.board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 62px; border: 1px solid var(--rule); background: var(--bar); margin: 11px 0 4px; padding-inline: clamp(9px, 2vw, 25px) }
+.board-side { display: flex; gap: 10px; align-items: center; font-size: .9rem; color: var(--muted) }
+.board-side:last-child { flex-direction: row-reverse }
+.board-side output { color: var(--text); font: 800 1.65rem/1 var(--mono) }
+.count { gap: 16px; font: 750 .92rem var(--mono) }
+.count > div { gap: 7px }
+.dots { display: flex; gap: 4px }
+.dots i, .bases i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #638071 }
+#balls .filled { background: var(--pitch) }
+#strikes .filled { background: var(--bat) }
+.bases-wrap { border-left: 1px solid var(--rule); padding-left: 12px }
+.bases { width: 26px; height: 20px; position: relative }
+.bases i { position: absolute; border-radius: 0; transform: rotate(45deg); width: 7px; height: 7px }
+.bases i:nth-child(1) { right: 0; top: 9px }
+.bases i:nth-child(2) { left: 10px; top: 2px }
+.bases i:nth-child(3) { left: 0; top: 9px }
+.bases i.filled { background: var(--bat) }
+.arena { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--rule); background: #152c23; overflow: hidden }
+.view { position: relative; height: clamp(235px, calc(100svh - var(--field-offset, 260px)), 690px); overflow: hidden; isolation: isolate; --accent: var(--pitch) }
+.position { min-width: 0; --accent: var(--pitch) }
+.position-bat { border-left: 1px solid #f1e8d86e; --accent: var(--bat) }
+.view-bat { --accent: var(--bat) }
+.keyboard-pitch .view-pitch { cursor: crosshair }
+.view canvas { width: 100%; height: 100%; display: block }
+.view-top { pointer-events: none; position: absolute; top: 14px; left: 14px; right: 14px; display: flex; align-items: center; justify-content: space-between; gap: 7px }
+.view-tag, .readout { display: block; background: #172822e8; padding: 6px 10px; color: var(--text); font-size: .87rem; font-weight: 800; white-space: nowrap }
+.view-tag { border-left: 3px solid var(--accent) }
+.readout { font-family: var(--mono) }
+.readout:empty { display: none }
+.hit-timing { position: absolute; top: 53%; left: 50%; transform: translate(-50%, -50%); background: var(--text); color: #8e4236; border-bottom: 3px solid #a45b4a; padding: 3px 10px; font: 900 1.05rem var(--mono); pointer-events: none }
+
+.game-bar { margin-top: 4px; background: var(--bar); border: 1px solid var(--rule) }
+.matchline { display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; min-height: 45px; gap: 7px; padding: 0 9px 0 13px }
+#pitch-number { color: var(--muted); font-size: .85rem; white-space: nowrap }
+#match-state { margin: 0; text-align: center; font-weight: 820; font-size: .94rem }
+.tools-row { justify-content: flex-end }
+.text-button svg { width: 16px; height: 16px }
+.text-button:disabled { color: #9bad9f }
+.position-tools { display: flex; align-items: center; gap: 8px; min-height: 59px; padding: 7px; border-top: 1px solid var(--rule); background: var(--bar) }
+.player-tag { min-width: 2rem; flex: none; color: var(--accent); text-align: center; font: 800 .85rem var(--mono) }
+.control { min-width: 0; flex: 1 }
+.position-pitch .action:not(:disabled), .phone-pitch .action:not(:disabled) { background: #b7d2bb }
+.position-bat .action:not(:disabled), .phone-bat .action:not(:disabled) { background: #a45243; color: #fff3e3 }
+.position-status { color: var(--muted); margin: 0; font-size: .85rem }
+.position-status[data-connected="true"] { color: var(--accent) }
+.control-body { display: flex; gap: 7px; align-items: stretch }
+.choices { gap: 1px; padding: 2px; flex: 1 1 auto; background: var(--bg) }
+.choices[hidden] { display: none }
+.choices button { min-height: 36px; border: 1px solid transparent; padding: 0 8px; flex: 1; color: var(--muted); background: none; font-weight: 730; font-size: .86rem; white-space: nowrap }
+.choices button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent) }
+.choices button:not(:disabled):hover { color: var(--text) }
+.choices button:disabled { opacity: .68 }
+.action { background: var(--accent, var(--pitch)); color: #142820; border: 0; min-height: 44px; padding: 6px 12px; display: inline-flex; align-items: center; justify-content: space-between; gap: 9px; font-size: .96rem; font-weight: 850; white-space: nowrap }
+.control-body .action { min-width: 120px; flex: 1 1 30% }
+.action:disabled { background: #304a3c; color: #c7d5cc }
+.position-bat .action:disabled, .phone-bat .action:disabled { background: #543e38; color: #ebc2b8 }
+.action:not(:disabled):hover { filter: brightness(1.08) }
+kbd { border: 1px solid currentColor; padding: 1px 4px; font: 700 .72rem/1.4 var(--mono) }
+dialog { width: min(420px, calc(100% - 24px)); background: var(--bar); color: var(--text); border: 1px solid var(--rule); padding: 0 }
+dialog::backdrop { background: #0b1a13c7 }
+.dialog-inner { padding: 16px; display: grid; gap: 12px }
+.dialog-top, .dialog-actions { display: flex; align-items: center; gap: 10px }
+.dialog-top { justify-content: space-between }
+.dialog-top h2 { margin: 0; font-size: 1.16rem }
+.dialog-inner p { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.45 }
+.dialog-inner p:empty { display: none }
+.dialog-inner select { background: var(--bg); border: 1px solid var(--rule); padding: 8px; color: var(--text) }
+@media (max-width: 650px) {
+  .shell { padding-inline: 8px }
+  .masthead { gap: 0 5px; min-height: 0; grid-template-columns: 1fr 1fr; padding: 7px 0 }
+  .field-icon { width: 33px; height: 33px }
+  .top-actions { grid-column: 2; grid-row: 1 }
+  .mode { grid-column: 1 / -1; justify-self: start; margin-top: 4px }
+  .mode button { min-height: 30px; padding: 3px 9px }
+  .utility { min-height: 33px }
+  .utility.icon { width: 32px }
+  .fullscreen { display: none }
+  .board { min-height: 46px; margin-top: 7px }
+  .board-side { gap: 4px; font-size: .77rem }
+  .board-side output { font-size: 1.3rem }
+  .count { gap: 7px; font-size: .78rem }
+  .count > div { gap: 4px }
+  .bases-wrap { padding-left: 6px }
+  .dots { gap: 3px }
+  .dots i { width: 5px; height: 5px }
+  .view { height: clamp(225px, 54vw, 330px) }
+  .view-top { top: 6px; left: 5px; right: 5px }
+  .view-tag, .readout { font-size: .75rem; padding: 4px 5px }
+  .matchline { min-height: 39px; padding-inline: 5px; grid-template-columns: .65fr 1fr 1fr }
+  .tools-row .text-button { padding: 0 3px; font-size: .75rem; gap: 2px }
+  .position-tools { gap: 3px; padding: 5px; min-height: 48px }
+  .player-tag { min-width: 1.5rem; font-size: .73rem }
+  .control-body { flex-direction: column; gap: 4px }
+  .choices button { min-height: 32px; padding: 0 3px; font-size: .8rem }
+  .control-body .action { justify-content: center; min-width: 0 }
+  kbd { display: none }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .masthead { min-height: 45px }
+  .board { min-height: 42px; margin-top: 3px }
+  .view { height: max(165px, calc(100svh - var(--field-offset-landscape, 177px))) }
+  .matchline { min-height: 38px }
+  .position-tools { min-height: 48px; padding: 5px }
+}
+
+.masthead > .top-actions { grid-column: 3 }
+.shell:has(.lobby:not([hidden])) { min-height: 100svh; display: grid; align-content: center; padding-block: 20px }
+.lobby { width: min(740px, 100%); margin-inline: auto }
+.lobby h1, .phone-screen h1 { margin: 0; font-size: clamp(1.26rem, 4vw, 1.7rem) }
+.lobby h1 { text-align: center; margin-bottom: 16px }
+.role-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(7px, 2vw, 14px) }
+.role-card { position: relative; min-width: 0; padding: 10px; display: grid; grid-template-rows: 1fr auto; align-content: start; border: 1px solid var(--rule); background: var(--bar); border-radius: var(--corner); --role-accent: var(--pitch) }
+.role-card.role-bat { --role-accent: var(--bat) }
+.role-card.is-selected { border-color: var(--role-accent) }
+.role-heading { margin: 0 }
+.role-select { display: grid; width: 100%; min-height: clamp(112px, 22vw, 176px); padding: 10px 6px; align-content: center; justify-items: center; gap: 5px; border: 0; border-radius: var(--corner); background: transparent; color: var(--text) }
+.role-select:hover { background: var(--bg) }
+.role-select svg { width: clamp(40px, 9vw, 58px); height: clamp(40px, 9vw, 58px); color: var(--role-accent) }
+.role-pitch .bat-icon, .role-bat .pitch-icon { display: none }
+.role-name { font-size: clamp(1.2rem, 4vw, 1.65rem); font-weight: 820 }
+.role-assignment { color: var(--role-accent); font-size: .85rem; font-weight: 750 }
+.is-bot .role-assignment { color: var(--muted) }
+.input-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px }
+.input-choices button { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 5px 3px; min-height: 54px; border: 1px solid var(--rule); border-radius: var(--corner); background: transparent; color: var(--muted); font-size: .84rem; font-weight: 700 }
+.input-choices button[aria-pressed="true"] { border-color: var(--role-accent); color: var(--role-accent); background: var(--bg) }
+.input-choices svg { width: 21px; height: 21px }
+.card-connection { grid-column: 1; text-align: center; margin: 7px 0 0; font-size: .82rem; color: var(--muted) }
+.lobby-actions { display: grid; justify-items: center; gap: 10px; margin-top: 15px }
+.lobby-actions .mode { width: fit-content; margin: 0 }
+.lobby-actions .mode button { min-width: 70px }
+.lobby-actions .action { width: min(216px, 100%); justify-content: center }
+.pair-dialog .dialog-inner { justify-items: center; gap: 9px; text-align: center }
+.pair-dialog .dialog-top { width: 100%; text-align: left }
+.pair-dialog img { display: block; width: min(224px, 100%); height: auto; border-radius: var(--corner) }
+.pair-dialog .pair-state { color: var(--text); font-weight: 780 }
+.pair-link { color: var(--pitch); font-size: .88rem }
+.phone-screen { width: min(430px,calc(100% - 24px)); margin: 12vh auto 12px; padding: 24px; text-align: center; background: var(--bar); border: 1px solid var(--rule); border-radius: var(--corner) }
+.phone-screen > svg { width: 40px; height: 40px; color: var(--pitch); margin: 0 auto 10px }
+.phone-screen p { color: var(--muted); margin: 14px 0 }
+.phone-screen .action { margin-inline: auto }
+@media (max-width: 650px) {
+  .masthead > .top-actions { grid-column: 2 }
+}
+@media (max-width: 415px) {
+  .role-card { padding: 6px }
+  .input-choices { gap: 4px }
+  .input-choices button { font-size: .76rem }
+}
+
+.phone-screen { --accent: var(--pitch); text-align: left }
+.phone-heading { display: flex; justify-content: space-between; align-items: center }
+.phone-heading .player-tag { padding: 5px 8px; border: 1px solid var(--rule); border-radius: var(--corner) }
+.phone-screen .choices button { min-height: 48px }
+.phone-screen .phone-pitch, .phone-screen .phone-bat { display: grid; gap: 12px }
+.phone-bat { --accent: var(--bat) }
+.aim-buttons { display: grid; grid-template-columns: repeat(3, 48px); justify-content: center; gap: 5px }
+.aim-buttons button { min-height: 44px; border: 1px solid var(--rule); border-radius: var(--corner); background: var(--bg); color: var(--text) }
+.aim-buttons button:disabled { opacity: .55 }
+.aim-buttons button:first-child, .aim-buttons button:last-child { grid-column: 2 }
+.aim-buttons button:nth-child(2) { grid-column: 1 }
+.phone-screen .phone-primary { width: 100%; justify-content: center; min-height: 58px }
+.phone-bat .phone-primary.hit-cue:not(:disabled) { background: var(--text); color: #8e4236 }
+#phone-game-status:empty { display: none }
+#phone-link { margin: 12px 0 0; border-color: var(--rule) }
+
+.arena { position: relative }
+.pause-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #0b1a1378 }
+.pause-overlay .action { background: var(--text); justify-content: center; min-width: 125px }
